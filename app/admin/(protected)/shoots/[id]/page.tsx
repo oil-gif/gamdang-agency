@@ -289,7 +289,9 @@ export default async function ShootDayDetailPage({
           </p>
           <p className="mt-1 text-amber-800">
             สาเหตุ:{" "}
-            {LINE_FAIL_TEXT[linefail as LineFailReason] ?? LINE_FAIL_TEXT.failed}
+            {linefail === "no-line"
+              ? "คิวนี้ไม่ได้ผูก LINE (จองจากเบราว์เซอร์ ไม่ได้เปิดผ่านแอป LINE) และโปรไฟล์ talent ก็ยังไม่ได้ผูก LINE — โทรหรือทักแจ้งลูกค้าเองนะคะ"
+              : (LINE_FAIL_TEXT[linefail as LineFailReason] ?? LINE_FAIL_TEXT.failed)}
           </p>
           <p className="mt-1 text-xs text-amber-700">
             การจองถูกบันทึกเป็น &quot;อนุมัติแล้ว&quot; เรียบร้อย ไม่ต้องกดซ้ำค่ะ

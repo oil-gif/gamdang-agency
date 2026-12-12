@@ -484,7 +484,9 @@ export async function setBookingStatus(formData: FormData) {
   revalidatePath("/booking");
 
   // ส่งไม่ออก → พากลับมาพร้อม flag ให้หน้าจอขึ้นเตือนว่าต้องแจ้งลูกค้าเอง
-  if (lineResult === "quota" || lineResult === "failed") {
+  // ⚠️ ทุกกรณีที่ไม่ใช่ "sent" — เดิมเตือนแค่ quota/failed ส่วน "ไม่ได้ผูก LINE"
+  // กับ "บล็อก OA" เงียบ แอดมินเลยเข้าใจว่าส่งถึงแล้ว (เจอจริง 2026-12-12)
+  if (lineResult && lineResult !== "sent") {
     redirect(backToDay(dayId, formData, { linefail: lineResult }));
   }
 }
@@ -495,10 +497,19 @@ export async function buildBookingConfirmText(bookingId: string) {
     .from("shoot_bookings")
     // `*` ไม่ระบุชื่อคอลัมน์ — rescheduled_from_* มาจาก migration 029 ถ้าระบุชื่อ
     // ตรงๆ แล้ว DB ยังไม่ได้รัน ข้อความยืนยันทุกใบจะส่งไม่ออก
-    .select("*, shoot_day:shoot_days(shoot_date, location)")
+    .select(
+      "*, shoot_day:shoot_days(shoot_date, location), talent:talents(line_user_id)",
+    )
     .eq("id", bookingId)
     .maybeSingle();
   if (!b) return null;
+  // คิวไม่ได้ผูก LINE ตอนจอง (เปิดหน้าจองนอกแอป LINE) แต่ผู้ปกครองผูก LINE กับ
+  // โปรไฟล์ talent ทีหลัง → ส่งไปที่ LINE ของโปรไฟล์แทน (พี่เจ้าของเจอ 2026-12-12:
+  // 4 คิววันที่ 11–12 ธ.ค. กดอนุมัติแล้ว LINE ไม่ถึงใคร · 3 ใน 4 โปรไฟล์มี LINE)
+  const talentLine =
+    ((b.talent as { line_user_id?: string | null } | null)?.line_user_id ??
+      null) as string | null;
+  const lineUserId = (b.line_user_id as string | null) ?? talentLine;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const day = b.shoot_day as any;
   const pkg = BOOKING.packages[b.package as keyof typeof BOOKING.packages];
@@ -510,7 +521,9 @@ export async function buildBookingConfirmText(bookingId: string) {
   const ackName = nick ? `${nick} (${b.full_name})` : b.full_name;
 
   return {
-    lineUserId: b.line_user_id as string | null,
+    lineUserId,
+    /** ใช้ LINE ของโปรไฟล์ talent แทน (คิวเองไม่มี) */
+    fromTalent: !b.line_user_id && !!talentLine,
     ackText: buildAckText({
       bookingId,
       name: ackName,
@@ -568,9 +581,16 @@ async function sendBookingConfirmedLine(bookingId: string): Promise<LineSendResu
     ]);
     // ข้อความใหม่ = ต้องรับทราบใหม่ (เช่น ย้ายรอบแล้วส่งยืนยันรอบใหม่)
     // ยังไม่ได้รัน migration 030 → update พลาดเงียบๆ ไม่ทำให้การส่งล้ม
+    // ส่งด้วย LINE ของโปรไฟล์ → จดไว้ที่คิวด้วย ปุ่ม "รับทราบ" จะได้ติ๊กคิวนี้ได้
+    // (webhook หาคิวจาก line_user_id ของคิว) · LINE นี้ผ่านการยืนยันจาก LIFF
+    // ตอนผู้ปกครองผูกโปรไฟล์มาแล้ว เป็นของคนเดียวกันแน่นอน
     await supabase
       .from("shoot_bookings")
-      .update({ line_confirm_sent_at: new Date().toISOString(), line_ack_at: null })
+      .update({
+        line_confirm_sent_at: new Date().toISOString(),
+        line_ack_at: null,
+        ...(built.fromTalent ? { line_user_id: built.lineUserId } : {}),
+      })
       .eq("id", bookingId);
     return "sent";
   } catch (e) {
