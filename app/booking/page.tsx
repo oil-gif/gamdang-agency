@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { BookingWizard } from "@/components/booking/BookingWizard";
+import { OpenInLineApp } from "@/components/booking/OpenInLineApp";
 import { SocialIcon } from "@/components/SocialIcon";
 import { LiffBackButton } from "@/components/LiffBackButton";
 import { getPublicShootDates } from "@/lib/booking";
@@ -27,6 +28,8 @@ export default async function BookingPage() {
 
   return (
     <div className="min-h-screen bg-neutral-50">
+      {/* กดลิงก์หน้าจองในแชท LINE → พาเข้า LIFF ให้คิวผูก LINE ตั้งแต่แรก */}
+      <OpenInLineApp liffId={process.env.NEXT_PUBLIC_BOOKING_LIFF_ID} />
       <header className="sticky top-0 z-20 border-b border-neutral-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3.5">
           <div className="flex items-center gap-3">
