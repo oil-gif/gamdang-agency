@@ -122,7 +122,7 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · a
 | `/talents` | แกลเลอรีทาเลนต์ (เฉพาะ status=active) + ตัวกรอง |
 | `/casting` | ประกาศงานที่เปิดรับสมัคร |
 | `/casting/[id]` | รายละเอียดงาน + ฟอร์มสมัคร (สมาชิก / กรอกเอง) |
-| `/booking` | จองคิวถ่ายโปรไฟล์ |
+| `/booking` | จองคิวถ่ายโปรไฟล์ · เปิดจากแชท LINE (ไม่ใช่ LIFF) → `OpenInLineApp` พาเข้า `liff.line.me/<BOOKING_LIFF_ID>` ให้คิวผูก LINE |
 | `/photo/[...path]` | image proxy — เสิร์ฟรูปเป็น JPEG (`?w=` ย่อ, `?dl=` ดาวน์โหลด) |
 | `/style-guide` | หน้า dev-only (ลบได้ ไม่กระทบระบบ) |
 
@@ -221,7 +221,8 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · a
 | `app/api/line/verify/route.ts` | ทางเข้าเดียวของ talent — เคยพังทั้งระบบมาแล้ว (ดู GOTCHA เรื่อง LIFF scope / `liff.logout()` ใน PROGRESS.md) |
 | `app/api/line/webhook*.ts` (3 ไฟล์) | รับ webhook จาก LINE — **ต้องตรวจ `x-line-signature` เสมอ** ห้ามถอดออก |
 | `app/api/booking/route.ts` + `supabase/migrations/007_booking.sql` (`book_shoot_slot`) | **เกี่ยวกับเงิน** — จองคิว/รับสลิป · logic กันจองเกิน-จองชนอยู่ใน RPC ห้ามข้ามไป insert ตรงๆ |
-| `actions/shoots.ts` | ตรวจสลิป/อนุมัติ/ย้ายรอบ/คืนที่นั่ง + ส่ง LINE ยืนยันลูกค้า · **ส่งยืนยันทุกทางต้องผ่าน `sendBookingConfirmedLine()`** ตัวเดียว (ได้ปุ่มรับทราบ + บันทึกเวลาส่ง) |
+| `actions/shoots.ts` | ตรวจสลิป/อนุมัติ/ย้ายรอบ/คืนที่นั่ง + ส่ง LINE ยืนยันลูกค้า · **ส่งยืนยันทุกทางต้องผ่าน `sendBookingConfirmedLine()`** ตัวเดียว (ได้ปุ่มรับทราบ + บันทึกเวลาส่ง) · คิวไม่มี `line_user_id` → ใช้ `talents.line_user_id` แทน แล้วจดกลับที่คิว · ส่งไม่ออกทุกกรณี (no-line/blocked/quota/failed) ต้องขึ้นกรอบเตือนแอดมิน |
+| `components/booking/OpenInLineApp.tsx` | พาคนที่กดลิงก์หน้าจองในแชท LINE เข้า LIFF · **กันลูป 3 ชั้น** (UA มี LIFF / URL มี `?liff=1` หรือ `liff.state` / ครั้งเดียวต่อแท็บ) ห้ามถอด — เด้งวนเมื่อไหร่หน้าจองใช้ไม่ได้ |
 | `lib/booking-ack.ts` | ข้อความของปุ่ม "รับทราบค่ะ" + ตัวอ่าน `#ref` ที่ webhook ใช้ · **ห้ามจับแค่คำว่า "รับทราบ"** — ข้อความแจ้งงาน casting ก็ขอให้ตอบคำนี้ แยกไม่ออก |
 | `lib/danger.ts` + `components/admin/DangerConfirmButton.tsx` | รหัสยืนยันชั้นที่ 2 ก่อน "ลบถาวร" ทุกจุด — ถอดออก = แอดมินเผลอลบข้อมูลจริงได้ |
 | `lib/compcard.ts` | สเปคคอมการ์ด (ขนาด/กรอบ/สี/CTA) — แก้ที่นี่ที่เดียว ทุกใบเปลี่ยนตาม |
