@@ -1,6 +1,6 @@
 # PROJECT-CONTEXT — gamdang-app
 
-> แผนที่โครงสร้างโปรเจกต์ (สแกนจากโค้ดจริง · อัปเดตล่าสุด 2026-09-09) — ไว้ให้คน/AI ที่เพิ่งเข้ามา
+> แผนที่โครงสร้างโปรเจกต์ (สแกนจากโค้ดจริง · อัปเดตล่าสุด 2026-12-24) — ไว้ให้คน/AI ที่เพิ่งเข้ามา
 > เข้าใจระบบเร็วๆ ว่ามีอะไรอยู่ตรงไหน · **ความคืบหน้า/สิ่งที่ทำไปแล้ว อ่านที่ `PROGRESS.md`**
 >
 > ⚠️ ไฟล์นี้อยู่บน GitHub — **ห้ามใส่ค่า key/secret/ข้อมูลส่วนตัวของ talent เด็ดขาด**
@@ -96,7 +96,9 @@ lib/
 ├── supabase/auth-server.ts   # cookie client ของแอดมิน + isAdminAuthed()
 ├── line-messaging.ts · line-verify.ts · admin-notify.ts
 ├── compcard.ts               # สเปคคอมการ์ด (ขนาด/กรอบ/สี/CTA)
-├── booking.ts · casting.ts · public-link.ts · public-talents.ts
+├── booking.ts · casting.ts · public-link.ts · public-talents.ts (หน้าแรก `/`)
+├── public-roster.ts          # รายชื่อหน้า /talents (แคช) · public-roster-cache.ts = ตัวล้างแคช
+├── nationality.ts            # แปลงช่องสัญชาติที่พิมพ์เอง → ไทย/อังกฤษ
 ├── danger.ts                 # รหัสยืนยันชั้นที่ 2 ก่อนลบถาวร
 ├── datetime.ts               # ⚠️ ต้องใช้แทน toLocale* (ล็อก Asia/Bangkok)
 ├── extra-details.ts          # ข้อมูลเพิ่มเติมที่ลูกค้าถาม (ติ๊กโชว์เอง)
@@ -119,7 +121,7 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · a
 | Route | ทำอะไร |
 |---|---|
 | `/` | หน้าแรก 3 แท็บ (Model / Influencer / AI Model) |
-| `/talents` | แกลเลอรีทาเลนต์ (เฉพาะ status=active) + ตัวกรอง |
+| `/talents` | แกลเลอรีทาเลนต์ (active + มีรูป + ไม่ได้ขอลบ) + ตัวกรอง · ไทยเป็นค่าเริ่มต้น `?lang=en` = อังกฤษ · ข้อความอยู่ใน `app/talents/text.ts` |
 | `/casting` | ประกาศงานที่เปิดรับสมัคร |
 | `/casting/[id]` | รายละเอียดงาน + ฟอร์มสมัคร (สมาชิก / กรอกเอง) |
 | `/booking` | จองคิวถ่ายโปรไฟล์ · เปิดจากแชท LINE (ไม่ใช่ LIFF) → `OpenInLineApp` พาเข้า `liff.line.me/<BOOKING_LIFF_ID>` ให้คิวผูก LINE |
@@ -223,6 +225,7 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · a
 | `app/api/booking/route.ts` + `supabase/migrations/007_booking.sql` (`book_shoot_slot`) | **เกี่ยวกับเงิน** — จองคิว/รับสลิป · logic กันจองเกิน-จองชนอยู่ใน RPC ห้ามข้ามไป insert ตรงๆ |
 | `actions/shoots.ts` | ตรวจสลิป/อนุมัติ/ย้ายรอบ/คืนที่นั่ง + ส่ง LINE ยืนยันลูกค้า · **ส่งยืนยันทุกทางต้องผ่าน `sendBookingConfirmedLine()`** ตัวเดียว (ได้ปุ่มรับทราบ + บันทึกเวลาส่ง) · คิวไม่มี `line_user_id` → ใช้ `talents.line_user_id` แทน แล้วจดกลับที่คิว · ส่งไม่ออกทุกกรณี (no-line/blocked/quota/failed) ต้องขึ้นกรอบเตือนแอดมิน |
 | `components/booking/OpenInLineApp.tsx` | พาคนที่กดลิงก์หน้าจองในแชท LINE เข้า LIFF · **กันลูป 3 ชั้น** (UA มี LIFF / URL มี `?liff=1` หรือ `liff.state` / ครั้งเดียวต่อแท็บ) ห้ามถอด — เด้งวนเมื่อไหร่หน้าจองใช้ไม่ได้ |
+| `lib/public-roster.ts` + `lib/public-roster-cache.ts` | แคชรายชื่อหน้า `/talents` · **ห้ามใส่ข้อมูลที่หน้านั้นไม่ได้โชว์** (เบอร์ อีเมล LINE ชื่อจริง วันเกิด ดาว) · เพิ่ม action/API ที่แก้ข้อมูลหรือรูปทาเลนต์ → **ต้องเรียก `refreshPublicRoster()`** ไม่งั้นหน้าเว็บค้างของเก่าถึง 10 นาที · เปลี่ยนรูปร่าง `RosterTalent` → ขยับเลข v ของคีย์แคช |
 | `lib/booking-ack.ts` | ข้อความของปุ่ม "รับทราบค่ะ" + ตัวอ่าน `#ref` ที่ webhook ใช้ · **ห้ามจับแค่คำว่า "รับทราบ"** — ข้อความแจ้งงาน casting ก็ขอให้ตอบคำนี้ แยกไม่ออก |
 | `lib/danger.ts` + `components/admin/DangerConfirmButton.tsx` | รหัสยืนยันชั้นที่ 2 ก่อน "ลบถาวร" ทุกจุด — ถอดออก = แอดมินเผลอลบข้อมูลจริงได้ |
 | `lib/compcard.ts` | สเปคคอมการ์ด (ขนาด/กรอบ/สี/CTA) — แก้ที่นี่ที่เดียว ทุกใบเปลี่ยนตาม |
@@ -235,6 +238,8 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · a
   และ `next.config.ts` มี `serverExternalPackages` + `outputFileTracingIncludes`
   **ห้ามลบทิ้ง** ลบเมื่อไหร่ = รูปพังทั้งเว็บ (เคยเกิดจริง 2026-08-19 นาน 6 ชม.)
 - อัพไฟล์ขึ้น Supabase Storage ต้องห่อเป็น **Blob** ไม่ใช่ Node Buffer (บน Vercel ไฟล์จะเสีย)
+- ⚠️ **PostgREST คืนสูงสุด 1,000 แถวต่อคำสั่งโดยไม่แจ้ง error** (พลาดมาแล้ว 2 รอบ) — `talents` และ
+  `talent_photos` เกินแล้วทั้งคู่ ต้องแบ่งหน้าด้วย `.range()` · และ `.in()` ที่ใส่ id หลายร้อยตัว = Bad Request
 - ไฟล์ `"use server"` **export ได้เฉพาะ async function** (ค่าคงที่ต้องย้ายไป `lib/`)
 - รูปทุก route เก็บที่ **ด้านยาว ≤1600px + WebP q80** — ห้ามเก็บไฟล์ต้นฉบับ
 
