@@ -254,6 +254,9 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · a
 | **Vercel** | ทีม `gamdang` · **Pro** (อัปจาก Hobby 2026-09-17 ตอน Fluid Active CPU 4h37m/4h) | Hobby เกินโควตา = **รอครบ 30 วัน** ถึงใช้ได้อีก (ไม่ใช่รีเซ็ตต้นเดือน) · Hobby ห้ามใช้เชิงพาณิชย์ · **Spend Management** ถ้าเปิด "Pause production" ไว้ เว็บจะหยุดเองเมื่อถึงวงเงิน และ **ไม่ resume เอง** |
 | **Supabase** | โปรเจกต์ `gamdang-agency` (Singapore) · **Free** · DB nano | **ไม่มี backup เลย** — ข้อมูลหาย = หายถาวร · Storage **1 GB** ใช้ไป ~470 MB แล้วและโตทุกวันจากคนสมัคร → **ห้ามเก็บสำเนารูปขนาดเต็ม** (จะ +662 MB) |
 
+**`vercel.json` → `regions: ["sin1"]`**: function รันที่ Singapore ติดกับ DB (ย้ายจาก iad1 2026-12-24)
+ห้ามลบ — หน้าเว็บจะกลับไปช้า 2–5 เท่า
+
 **`vercel.json` → `ignoreCommand`**: ข้าม deploy ถ้า commit ตั้งแต่ deploy ล่าสุด
 แก้แค่ไฟล์ `.md` · ทุก deploy ล้าง CDN cache → รูปถูกแปลงใหม่หมด เปลือง CPU
 · เทียบกับ `VERCEL_GIT_PREVIOUS_SHA` **ไม่ใช่ `HEAD^`** (push โค้ด+doc รวดเดียว
