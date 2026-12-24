@@ -74,7 +74,7 @@ components/
 │                   # DragOrderList (ลากวางจัดลำดับ Talent/Role),
 │                   # TalentExtraInfo (ข้อมูลเพิ่มเติมให้ลูกค้า),
 │                   # TalentFilterPanel, DangerConfirmButton, ProjectForm,
-│                   # LineLinkButton, InboxUploader, BookingSearch ...
+│                   # LineLinkButton, ConsentBox, InboxUploader, BookingSearch ...
 ├── compcard/       # CompcardStudio, CompcardGenerator (วาดการ์ดบน canvas),
 │                   # CompcardSlots, CropperModal, ConfirmStep,
 │                   # ModelPhotoStep, LegacyCompcard, AwaitingCompcard,
@@ -85,6 +85,7 @@ components/
 ├── casting/        # CastingApply
 ├── public/         # TalentCards (ModelCard/InfluCard/PrintMiniCard), PrintButton
 ├── ui/             # shadcn: button, card, input, select, dialog, table ...
+├── ConsentCheckbox.tsx · NicknameHint.tsx (เตือนเมื่อกรอกชื่อเต็มในช่องชื่อเล่น)
 └── Pagination.tsx · SocialIcon.tsx · BackToHome.tsx · LiffBackButton.tsx
 ```
 
@@ -98,6 +99,8 @@ lib/
 ├── compcard.ts               # สเปคคอมการ์ด (ขนาด/กรอบ/สี/CTA)
 ├── booking.ts · casting.ts · public-link.ts · public-talents.ts (หน้าแรก `/`)
 ├── public-roster.ts          # รายชื่อหน้า /talents (แคช) · public-roster-cache.ts = ตัวล้างแคช
+├── consent.ts                # ข้อความยินยอม + เลขฉบับ + ใครต้องถูกถาม (asksConsent)
+├── consent-record.ts         # logConsent() / setPublicWeb()
 ├── nationality.ts            # แปลงช่องสัญชาติที่พิมพ์เอง → ไทย/อังกฤษ
 ├── danger.ts                 # รหัสยืนยันชั้นที่ 2 ก่อนลบถาวร
 ├── datetime.ts               # ⚠️ ต้องใช้แทน toLocale* (ล็อก Asia/Bangkok)
@@ -110,7 +113,7 @@ lib/
 actions/   (Server Actions — "use server")
 talents.ts · projects.ts · shoots.ts · casting-apply.ts · photos.ts ·
 photo-inbox.ts · submission.ts · job-notify.ts · job-response.ts ·
-client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · auth.ts
+client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · consent.ts · auth.ts
 ```
 
 ---
@@ -143,7 +146,7 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · a
 |---|---|
 | `/apply` | จุดเข้า → verify LINE → สร้างเซสชัน |
 | `/apply/profiles` | รายการโปรไฟล์ของบัญชีนี้ (1 LINE = หลายลูก) + ขอลบประวัติ |
-| `/apply/edit` | wizard 3 ขั้น: ข้อมูล → รูป/คอมการ์ด → ยืนยัน+ยินยอม |
+| `/apply/edit` | wizard 3 ขั้น: ข้อมูล → รูป/คอมการ์ด → ยืนยัน+ยินยอม (ถามเฉพาะโปรไฟล์ที่สร้างตั้งแต่ 2026-12-24) |
 
 ### 🔐 Admin (ต้องล็อกอิน Supabase Auth)
 `/admin/login` · `/admin` (Dashboard) · `/admin/talents` `[id]` `new` ·
@@ -186,12 +189,13 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · a
 | **project_links** | ลิงก์ proposal ของลูกค้า (token, T&C, วันหมดอายุ, `role_ids` = โชว์เฉพาะบทที่เลือก) | `actions/project-links.ts`, `actions/public-link.ts`, `actions/client-selection.ts`, `lib/public-link.ts` |
 | **shoot_days** | รอบวันถ่ายโปรไฟล์ + เปิด/ปิดสล็อตรายชั่วโมง | `actions/shoots.ts`, `api/booking`, `lib/booking.ts` |
 | **shoot_bookings** | การจองคิวถ่าย + สลิป + เช็คอินหน้างาน (`status`: pending/approved/rejected/**postponed**) · `rescheduled_from_*` = ย้ายมาจากรอบที่ขอเลื่อน · `line_confirm_sent_at`/`line_ack_at` = ส่ง LINE ยืนยัน/ลูกค้ากดรับทราบ | `actions/shoots.ts`, `actions/talents.ts`, `api/booking`, `api/line/webhook`, `lib/booking.ts` |
+| **consents** | ประวัติความยินยอม (`source`: apply/booking/admin · เพิ่มอย่างเดียว ไม่แก้ของเก่า · `public_web` null = ไม่ได้ถาม) · ค่าที่หน้าเว็บใช้จริงคือ `talents.public_consent` | `lib/consent-record.ts`, `actions/shoots.ts`, `components/admin/ConsentBox.tsx`, `app/(liff)/apply/edit/page.tsx` |
 | **photo_inbox** | รูป batch ที่ยังไม่จับคู่กับ talent | `actions/photo-inbox.ts`, `api/inbox-upload` |
 
 **RPC**: `book_shoot_slot` — จองคิวแบบ atomic (advisory lock กันจองชน) → เรียกจาก `api/booking` และ `actions/shoots.ts`
 · `reschedule_booking` (029) — ย้ายใบจองที่ `postponed` ไปวันใหม่ ใช้ล็อกเดียวกัน · ลงรอบ draft ได้ · ไม่สนสวิตช์ปิดหน้าเว็บ แต่เคารพจำนวนที่นั่งเสมอ
 **Storage buckets**: `talent-photos` (สาธารณะผ่าน proxy) · `booking-slips` (**ส่วนตัว** — ดูผ่าน signed URL เท่านั้น)
-**Migrations**: `supabase/migrations/` (ล่าสุด `030_booking_line_ack.sql`) — schema แก้ที่นี่ ไม่มี ORM migrate
+**Migrations**: `supabase/migrations/` (ล่าสุด `032_consent_booking.sql`) — schema แก้ที่นี่ ไม่มี ORM migrate
 · ที่เพิ่มมาหลัง 019: `020` ส่ง proposal ให้ลูกค้าแล้ว · `021` โน้ตภายในของงาน ·
 `022` ข้อมูลเพิ่มเติม · `023` ชื่อเล่นไทยในฟอร์มจอง · `024` ลิงก์ผลงาน influencer ·
 `025` สถานะจอง **postponed** (เลื่อนรอบ — คืนที่นั่ง แก้ทั้ง CHECK และ RPC `book_shoot_slot`) ·
@@ -199,7 +203,8 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · a
 `028` `projects.client_select_notified_at` (กันแจ้ง LINE ซ้ำตอนลูกค้ากดเลือก) ·
 `029` ย้ายคนเลื่อนรอบ (`rescheduled_from_date/hour/at` + RPC `reschedule_booking`) — **เก็บเป็นวันที่ธรรมดา
 ห้ามเพิ่ม FK ตัวที่ 2 ไป `shoot_days`** ไม่งั้น `shoot_day:shoot_days(...)` ทั้งระบบพัง (ambiguous) ·
-`030` ปุ่มรับทราบใน LINE (`line_confirm_sent_at`, `line_ack_at`)
+`030` ปุ่มรับทราบใน LINE (`line_confirm_sent_at`, `line_ack_at`) ·
+`031` ตาราง `consents` + `talents.public_consent` · `032` ความยินยอมจากหน้าจองถ่าย (`consents.booking_id`)
 **ไฟล์รูปคงที่**: `public/` — `gamdang-logo.png` (โลโก้บนคอมการ์ด), `gamdang-modeling.png`, `gamdang-influencer.png`, `promptpay-gamdang.jpg` (QR จ่ายเงินค่าถ่าย)
 
 ---
@@ -226,6 +231,7 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · a
 | `actions/shoots.ts` | ตรวจสลิป/อนุมัติ/ย้ายรอบ/คืนที่นั่ง + ส่ง LINE ยืนยันลูกค้า · **ส่งยืนยันทุกทางต้องผ่าน `sendBookingConfirmedLine()`** ตัวเดียว (ได้ปุ่มรับทราบ + บันทึกเวลาส่ง) · คิวไม่มี `line_user_id` → ใช้ `talents.line_user_id` แทน แล้วจดกลับที่คิว · ส่งไม่ออกทุกกรณี (no-line/blocked/quota/failed) ต้องขึ้นกรอบเตือนแอดมิน |
 | `components/booking/OpenInLineApp.tsx` | พาคนที่กดลิงก์หน้าจองในแชท LINE เข้า LIFF · **กันลูป 3 ชั้น** (UA มี LIFF / URL มี `?liff=1` หรือ `liff.state` / ครั้งเดียวต่อแท็บ) ห้ามถอด — เด้งวนเมื่อไหร่หน้าจองใช้ไม่ได้ |
 | `lib/public-roster.ts` + `lib/public-roster-cache.ts` | แคชรายชื่อหน้า `/talents` · **ห้ามใส่ข้อมูลที่หน้านั้นไม่ได้โชว์** (เบอร์ อีเมล LINE ชื่อจริง วันเกิด ดาว) · เพิ่ม action/API ที่แก้ข้อมูลหรือรูปทาเลนต์ → **ต้องเรียก `refreshPublicRoster()`** ไม่งั้นหน้าเว็บค้างของเก่าถึง 10 นาที · เปลี่ยนรูปร่าง `RosterTalent` → ขยับเลข v ของคีย์แคช |
+| `lib/consent.ts` | ข้อความยินยอม · **แก้ข้อความ = ต้องเปลี่ยน `CONSENT_VERSION`** เพราะ DB เก็บแค่เลขฉบับ · หน้าเว็บสาธารณะที่ดึงรายชื่อใหม่ **ต้องกรอง `.not("public_consent","is",false)`** ไม่งั้นคนที่ขอเอาออกจะโผล่ |
 | `lib/booking-ack.ts` | ข้อความของปุ่ม "รับทราบค่ะ" + ตัวอ่าน `#ref` ที่ webhook ใช้ · **ห้ามจับแค่คำว่า "รับทราบ"** — ข้อความแจ้งงาน casting ก็ขอให้ตอบคำนี้ แยกไม่ออก |
 | `lib/danger.ts` + `components/admin/DangerConfirmButton.tsx` | รหัสยืนยันชั้นที่ 2 ก่อน "ลบถาวร" ทุกจุด — ถอดออก = แอดมินเผลอลบข้อมูลจริงได้ |
 | `lib/compcard.ts` | สเปคคอมการ์ด (ขนาด/กรอบ/สี/CTA) — แก้ที่นี่ที่เดียว ทุกใบเปลี่ยนตาม |
@@ -260,7 +266,8 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · a
 **`vercel.json` → `ignoreCommand`**: ข้าม deploy ถ้า commit ตั้งแต่ deploy ล่าสุด
 แก้แค่ไฟล์ `.md` · ทุก deploy ล้าง CDN cache → รูปถูกแปลงใหม่หมด เปลือง CPU
 · เทียบกับ `VERCEL_GIT_PREVIOUS_SHA` **ไม่ใช่ `HEAD^`** (push โค้ด+doc รวดเดียว
-จะข้ามผิด โค้ดไม่ขึ้นเว็บ) · ทุกกรณีที่ไม่ชัวร์ = deploy · **ควรรวมงานแล้ว
+จะข้ามผิด โค้ดไม่ขึ้นเว็บ) · ทุกกรณีที่ไม่ชัวร์ = deploy · **ห้ามถอด `|| exit 1`** (รหัสอื่นนอกจาก 0/1
+ทำให้ deploy ล้ม เช่นมีเกิน 10 commit ตั้งแต่ deploy ล่าสุด) · **ควรรวมงานแล้ว
 deploy ทีเดียว** แทน deploy ทุกการแก้เล็กๆ
 
 ---
