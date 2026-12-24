@@ -196,7 +196,7 @@ export async function POST(req: NextRequest) {
   }
 
   // บันทึกความยินยอม — ลูกค้าโอนเงินมาแล้ว ห้ามให้การจองล้มเพราะเรื่องนี้
-  // (แท็บที่เปิดค้างก่อนมีช่องติ๊กจะไม่ส่งค่ามา → ไม่บันทึก ดีกว่าบันทึกเท็จ)
+  // ช่องนี้ไม่บังคับ (พี่กำหนด): ไม่ติ๊ก = จองได้ตามปกติ แค่ไม่มีบันทึก
   if (body.consent_data === true) {
     // ไม่ได้ถามเรื่องขึ้นหน้าเว็บ (พี่กำหนด) → null และไม่แตะ public_consent
     await logConsent({ talentId, bookingId, source: "booking", dataUse: true, publicWeb: null });

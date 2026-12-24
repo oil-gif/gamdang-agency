@@ -5,10 +5,9 @@ export function ConsentCheckbox({
   optional,
   ...input
 }: {
-  text: { th: string; en?: string };
+  text: { th: string; en?: string; note?: { th: string; en: string } };
   optional?: boolean;
   name?: string;
-  required?: boolean;
   checked?: boolean;
   onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }) {
@@ -27,13 +26,10 @@ export function ConsentCheckbox({
         {text.en && (
           <span className="mt-1 block text-xs leading-4 text-neutral-400">{text.en}</span>
         )}
-        {optional && (
+        {text.note && (
           <span className="mt-1 block text-xs font-medium leading-4 text-neutral-500">
-            ไม่ติ๊กก็ส่งได้ โปรไฟล์จะไม่ขึ้นหน้าเว็บ แต่ทีมงานยังเสนองานให้ตามปกติ
-            <span className="block font-normal text-neutral-400">
-              You can leave this unticked: your profile stays off the public site, and
-              we will still offer you jobs.
-            </span>
+            {text.note.th}
+            <span className="block font-normal text-neutral-400">{text.note.en}</span>
           </span>
         )}
       </span>

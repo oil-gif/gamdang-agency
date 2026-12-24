@@ -635,7 +635,7 @@ export function BookingWizard({ dates }: { dates: WizardDate[] }) {
 
           <div className="space-y-2.5">
             <p className="text-sm font-bold text-neutral-700">ข้อยินยอม (Consent)</p>
-            <ConsentCheckbox name="consent_data" required text={CONSENT_TEXT.dataUse} />
+            <ConsentCheckbox name="consent_data" optional text={CONSENT_TEXT.dataUse} />
           </div>
 
           {lineLinked && (
