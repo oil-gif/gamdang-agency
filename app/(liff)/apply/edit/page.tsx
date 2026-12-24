@@ -6,8 +6,10 @@ import { ConfirmStep } from "@/components/compcard/ConfirmStep";
 import { ModelPhotoStep } from "@/components/compcard/ModelPhotoStep";
 import { SinglePhotoUpload } from "@/components/compcard/SinglePhotoUpload";
 import { TalentForm } from "@/components/talent/TalentForm";
+import { WebConsentDialog } from "@/components/talent/WebConsentDialog";
 import { getTalentSession } from "@/lib/auth/talent-session";
 import { REQUIRED_SLOTS } from "@/lib/compcard";
+import { needsGuardian } from "@/lib/consent";
 import { formatFollowers, topSocial } from "@/lib/social";
 import { supabase } from "@/lib/supabase/server";
 
@@ -199,6 +201,15 @@ export default async function ApplyEditPage({
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
             {error}
           </div>
+        )}
+
+        {/* คนเก่าที่ยังไม่เคยถูกถามเรื่องขึ้นหน้าเว็บ (step 3 มีข้อนี้อยู่แล้ว) */}
+        {talent && talent.public_consent == null && step !== 3 && (
+          <WebConsentDialog
+            talentId={talent.id}
+            name={displayName}
+            guardianNeeded={needsGuardian(talent.dob)}
+          />
         )}
 
         {step === 1 && (

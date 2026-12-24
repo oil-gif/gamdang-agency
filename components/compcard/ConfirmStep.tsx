@@ -60,7 +60,7 @@ export function ConfirmStep({
         if (res.ok) setConfirmed(true);
         else setSaveError(res.error);
       } catch {
-        setSaveError("ส่งข้อมูลไม่สำเร็จ กรุณาเช็คอินเทอร์เน็ตแล้วลองใหม่ค่ะ");
+        setSaveError("ส่งข้อมูลไม่สำเร็จ กรุณาเช็คอินเทอร์เน็ตแล้วลองใหม่ค่ะ (Could not send. Please check your connection and try again.)");
       }
     });
   }
@@ -91,10 +91,19 @@ export function ConfirmStep({
   // ข้อยินยอมข้อ 2 ปรับตามชนิดการสมัคร
   const c2Text =
     variant === "legacy"
-      ? "ข้าพเจ้ายืนยันว่าคอมการ์ดที่อัพโหลดเป็นคอมการ์ดของแก้มแดง (GAMDANG AGENCY) ที่จัดทำไว้เดิม และยินยอมให้บริษัทนำไปใช้และเผยแพร่ในฐานข้อมูลนักแสดง เพื่อการนำเสนองานภายใต้เครือแก้มแดงเท่านั้น"
+      ? {
+          en: "I confirm that the comp card I uploaded is one previously made by GAMDANG AGENCY, and I consent to the company using it and publishing it in its talent database, only to present work under GAMDANG AGENCY.",
+          th: "ข้าพเจ้ายืนยันว่าคอมการ์ดที่อัพโหลดเป็นคอมการ์ดของแก้มแดง (GAMDANG AGENCY) ที่จัดทำไว้เดิม และยินยอมให้บริษัทนำไปใช้และเผยแพร่ในฐานข้อมูลนักแสดง เพื่อการนำเสนองานภายใต้เครือแก้มแดงเท่านั้น",
+        }
       : variant === "influencer"
-        ? "ข้าพเจ้ายินยอมให้บริษัทนำรูปถ่ายและข้อมูลไปใช้และเผยแพร่ในฐานข้อมูลนักแสดง เพื่อการนำเสนองานภายใต้เครือแก้มแดง (GAMDANG AGENCY) เท่านั้น"
-        : "ข้าพเจ้ายินยอมให้บริษัทนำรูปถ่ายไปจัดทำ Comp Card โดยระบบของแก้มแดง และเผยแพร่ในฐานข้อมูลนักแสดงของบริษัท ทั้งนี้ Comp Card ที่ระบบสร้างขึ้นจะใช้เพื่อการนำเสนองานภายใต้เครือแก้มแดง (GAMDANG AGENCY) เท่านั้น";
+        ? {
+            en: "I consent to the company using my photos and information and publishing them in its talent database, only to present work under GAMDANG AGENCY.",
+            th: "ข้าพเจ้ายินยอมให้บริษัทนำรูปถ่ายและข้อมูลไปใช้และเผยแพร่ในฐานข้อมูลนักแสดง เพื่อการนำเสนองานภายใต้เครือแก้มแดง (GAMDANG AGENCY) เท่านั้น",
+          }
+        : {
+            en: "I consent to the company using my photos to make a comp card with GAMDANG's system and publishing it in the company's talent database. Comp cards made by the system may be used only to present work under GAMDANG AGENCY.",
+            th: "ข้าพเจ้ายินยอมให้บริษัทนำรูปถ่ายไปจัดทำ Comp Card โดยระบบของแก้มแดง และเผยแพร่ในฐานข้อมูลนักแสดงของบริษัท ทั้งนี้ Comp Card ที่ระบบสร้างขึ้นจะใช้เพื่อการนำเสนองานภายใต้เครือแก้มแดง (GAMDANG AGENCY) เท่านั้น",
+          };
 
   if (confirmed) {
     return (
@@ -107,6 +116,9 @@ export function ConfirmStep({
           <p className="mt-1 text-sm text-emerald-700">
             ทีมงานแก้มแดงจะตรวจสอบและอนุมัติโปรไฟล์โดยเร็ว —
             ระหว่างนี้บันทึก Comp Card เก็บไว้ได้เลยค่ะ
+            <span className="mt-1 block text-xs">
+              Our team will review your profile soon. You can save your comp card now.
+            </span>
           </p>
         </div>
 
@@ -216,13 +228,14 @@ export function ConfirmStep({
           onChange={(e) => setDataUse(e.target.checked)}
         />
         <ConsentCheckbox
-          text={{ th: c2Text }}
+          text={c2Text}
           checked={c2}
           onChange={(e) => setC2(e.target.checked)}
         />
         <ConsentCheckbox
           text={{
             th: "ข้าพเจ้าขอรับรองว่าข้อมูลทั้งหมดเป็นความจริง รูปถ่ายเป็นรูปจริงล่าสุดของผู้สมัคร (มิใช่ภาพที่สร้างหรือดัดแปลงด้วย AI) และรับทราบว่าการลงทะเบียนนี้เป็นเพียงการเข้าร่วมฐานข้อมูลนักแสดง มิใช่สัญญาจ้างงานแต่อย่างใด",
+            en: "I certify that all the information is true and that the photos are real, recent photos of the applicant (not created or altered with AI). I understand that registering only adds me to the talent database and is not an employment contract.",
           }}
           checked={c3}
           onChange={(e) => setC3(e.target.checked)}
@@ -255,12 +268,12 @@ export function ConfirmStep({
           onClick={submit}
           className="flex-1 rounded-full bg-gradient-to-r from-[#1D4ED8] to-[#B82233] py-3 text-sm font-bold text-white shadow-md transition hover:opacity-95 disabled:opacity-40"
         >
-          {saving ? "กำลังบันทึก..." : "ยืนยันและส่งข้อมูล ✦"}
+          {saving ? "กำลังบันทึก... (Saving)" : "ยืนยันและส่งข้อมูล (Submit) ✦"}
         </button>
       </div>
       {!allChecked && (
         <p className="text-center text-xs text-neutral-400">
-          ติ๊กข้อที่มี * ให้ครบ เพื่อส่งข้อมูลค่ะ
+          ติ๊กข้อที่มี * ให้ครบ เพื่อส่งข้อมูลค่ะ (Tick every item marked * to submit)
         </p>
       )}
       {saveError && (
