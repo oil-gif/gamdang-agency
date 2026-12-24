@@ -41,22 +41,6 @@ export async function saveApplyConsent(
   return { ok: true };
 }
 
-// ข้อความเด้งตอนคนเก่าเข้ามาแก้โปรไฟล์ — ถามเฉพาะเรื่องขึ้นหน้าเว็บ
-export async function saveWebConsent(
-  talentId: string,
-  allowed: boolean,
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const talent = await getOwnedTalent(talentId);
-  if (!talent) return { ok: false, error: SESSION_ERROR };
-
-  const publicWeb = allowed === true;
-  const saved =
-    (await logConsent({ talentId, source: "apply", publicWeb })) &&
-    (await setPublicWeb(talentId, publicWeb));
-  if (!saved) return { ok: false, error: SAVE_ERROR };
-  return { ok: true };
-}
-
 // แอดมินตั้งแทน: เจ้าตัวแจ้งยินยอม/ขอให้นำออกทางแชท โทรศัพท์ หรือเอกสาร
 export async function setPublicConsentByAdmin(formData: FormData) {
   if (!(await isAdminAuthed())) redirect("/admin/login");

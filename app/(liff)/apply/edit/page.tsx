@@ -6,9 +6,9 @@ import { ConfirmStep } from "@/components/compcard/ConfirmStep";
 import { ModelPhotoStep } from "@/components/compcard/ModelPhotoStep";
 import { SinglePhotoUpload } from "@/components/compcard/SinglePhotoUpload";
 import { TalentForm } from "@/components/talent/TalentForm";
-import { WebConsentDialog } from "@/components/talent/WebConsentDialog";
 import { getTalentSession } from "@/lib/auth/talent-session";
 import { REQUIRED_SLOTS } from "@/lib/compcard";
+import { asksConsent } from "@/lib/consent";
 import { formatFollowers, topSocial } from "@/lib/social";
 import { supabase } from "@/lib/supabase/server";
 
@@ -100,7 +100,7 @@ export default async function ApplyEditPage({
     redirect(`/apply/edit?id=${id}&step=2&error=${encodeURIComponent(msg)}`);
   }
 
-  // ซ่อนอยู่เพราะ "เคยตอบว่าไม่ขึ้นเว็บ" (มีบันทึก) ≠ สมัครใหม่ที่ยังไม่ถึงขั้นยืนยัน
+  // ซ่อนอยู่เพราะ "แอดมินนำออกให้ตามที่ขอ" (มีบันทึก) ≠ สมัครใหม่ที่ยังไม่ถึงขั้นยืนยัน
   let webDeclined = false;
   if (step === 3 && talent?.public_consent === false) {
     const { count, error: consentError } = await supabase
@@ -108,7 +108,7 @@ export default async function ApplyEditPage({
       .select("id", { count: "exact", head: true })
       .eq("talent_id", talent.id)
       .eq("public_web", false);
-    // อ่านไม่ได้ → ถือว่าเคยปฏิเสธไว้ก่อน ดีกว่าเผลอเอาขึ้นเว็บ
+    // อ่านไม่ได้ → ถือว่าเคยขอเอาออกไว้ก่อน ดีกว่าเผลอเอาขึ้นเว็บ
     webDeclined = !!consentError || (count ?? 0) > 0;
   }
 
@@ -214,11 +214,6 @@ export default async function ApplyEditPage({
           </div>
         )}
 
-        {/* คนเก่าที่ยังไม่เคยถูกถามเรื่องขึ้นหน้าเว็บ (ทุกขั้น — ข้อยินยอมใน step 3 ไม่มีตัวเลือกแยก) */}
-        {talent && talent.public_consent == null && (
-          <WebConsentDialog talentId={talent.id} name={displayName} />
-        )}
-
         {step === 1 && (
           <>
             {isNew && (
@@ -289,6 +284,7 @@ export default async function ApplyEditPage({
             variant={variant}
             compcardPath={compcardPath}
             singlePhotoPath={singlePath}
+            askConsent={asksConsent(talent!.created_at)}
             webDeclined={webDeclined}
           />
         )}

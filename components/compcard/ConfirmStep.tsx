@@ -24,6 +24,7 @@ export function ConfirmStep({
   variant = "compcard",
   compcardPath,
   singlePhotoPath,
+  askConsent,
   webDeclined = false,
 }: {
   talent: CompcardTalent & { phone?: string | null };
@@ -38,7 +39,9 @@ export function ConfirmStep({
   variant?: "compcard" | "legacy" | "influencer" | "awaiting";
   compcardPath?: string | null;
   singlePhotoPath?: string | null;
-  // เคยตอบว่าไม่ให้ขึ้นหน้าเว็บ → ข้อความไม่พูดถึงเว็บ และคงซ่อนไว้
+  // false = คนเก่า: ไม่ถามและไม่แตะสถานะเดิม (ดู asksConsent)
+  askConsent: boolean;
+  // แอดมินนำออกจากหน้าเว็บไว้ตามที่เจ้าตัวขอ → ข้อความไม่พูดถึงเว็บ และคงซ่อนไว้
   webDeclined?: boolean;
 }) {
   const [agree, setAgree] = useState(false);
@@ -48,6 +51,7 @@ export function ConfirmStep({
   const guardianNeeded = needsGuardian(talent.dob);
 
   function submit() {
+    if (!askConsent) return setConfirmed(true);
     setSaveError(null);
     startSaving(async () => {
       try {
@@ -200,24 +204,26 @@ export function ConfirmStep({
       </div>
 
       {/* ข้อยินยอม (ฉบับแก้มแดง) */}
-      <div className="space-y-2.5">
-        <p className="text-sm font-bold text-neutral-700">
-          ข้อยินยอม (Consent)
-        </p>
-        <ConsentCheckbox
-          text={applyConsentText({ guardian: guardianNeeded, web: !webDeclined })}
-          checked={agree}
-          onChange={(e) => setAgree(e.target.checked)}
-        />
-        {webDeclined && (
-          <p className="px-1 text-xs leading-5 text-neutral-500">
-            โปรไฟล์นี้เลือกไม่แสดงบนหน้าเว็บไว้ ถ้าต้องการให้แสดง แจ้งทีมงานได้เลยค่ะ
-            <span className="block text-neutral-400">
-              This profile is set to stay off the website. Contact us to change it.
-            </span>
+      {askConsent && (
+        <div className="space-y-2.5">
+          <p className="text-sm font-bold text-neutral-700">
+            ข้อยินยอม (Consent)
           </p>
-        )}
-      </div>
+          <ConsentCheckbox
+            text={applyConsentText({ guardian: guardianNeeded, web: !webDeclined })}
+            checked={agree}
+            onChange={(e) => setAgree(e.target.checked)}
+          />
+          {webDeclined && (
+            <p className="px-1 text-xs leading-5 text-neutral-500">
+              โปรไฟล์นี้เลือกไม่แสดงบนหน้าเว็บไว้ ถ้าต้องการให้แสดง แจ้งทีมงานได้เลยค่ะ
+              <span className="block text-neutral-400">
+                This profile is set to stay off the website. Contact us to change it.
+              </span>
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="flex gap-3">
         <Link
@@ -228,14 +234,14 @@ export function ConfirmStep({
         </Link>
         <button
           type="button"
-          disabled={!agree || saving}
+          disabled={(askConsent && !agree) || saving}
           onClick={submit}
           className="flex-1 rounded-full bg-gradient-to-r from-[#1D4ED8] to-[#B82233] py-3 text-sm font-bold text-white shadow-md transition hover:opacity-95 disabled:opacity-40"
         >
           {saving ? "กำลังบันทึก... (Saving)" : "ยืนยันและส่งข้อมูล (Submit) ✦"}
         </button>
       </div>
-      {!agree && (
+      {askConsent && !agree && (
         <p className="text-center text-xs text-neutral-400">
           ติ๊กข้อยินยอมเพื่อส่งข้อมูลค่ะ (Tick the box to submit)
         </p>

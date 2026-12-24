@@ -5,7 +5,7 @@ export function ConsentCheckbox({
   optional,
   ...input
 }: {
-  text: { th: string; en?: string; note?: { th: string; en: string } };
+  text: { th: string; en?: string };
   optional?: boolean;
   name?: string;
   checked?: boolean;
@@ -25,12 +25,6 @@ export function ConsentCheckbox({
         {text.th}
         {text.en && (
           <span className="mt-1 block text-xs leading-4 text-neutral-400">{text.en}</span>
-        )}
-        {text.note && (
-          <span className="mt-1 block text-xs font-medium leading-4 text-neutral-500">
-            {text.note.th}
-            <span className="block font-normal text-neutral-400">{text.note.en}</span>
-          </span>
         )}
       </span>
     </label>
