@@ -1,21 +1,22 @@
-// ช่องติ๊กยินยอม 1 ข้อ ในหน้าสมัคร Apply
+// ช่องติ๊กยินยอม 1 ข้อ · หน้าสมัคร Apply ส่ง checked+onChange (คุมเอง)
+// หน้าจองถ่ายส่ง name (อ่านจาก FormData ตอนกดส่ง)
 export function ConsentCheckbox({
   text,
   optional,
-  checked,
-  onChange,
+  ...input
 }: {
   text: { th: string; en?: string };
   optional?: boolean;
-  checked: boolean;
-  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  name?: string;
+  required?: boolean;
+  checked?: boolean;
+  onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }) {
   return (
     <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border-2 border-neutral-200 bg-white px-4 py-3 text-[13px] leading-5 text-neutral-600 transition has-[:checked]:border-[#1D4ED8] has-[:checked]:bg-[#1D4ED8]/5">
       <input
         type="checkbox"
-        checked={checked}
-        onChange={onChange}
+        {...input}
         className="mt-0.5 size-4 shrink-0 accent-[#1D4ED8]"
       />
       <span>

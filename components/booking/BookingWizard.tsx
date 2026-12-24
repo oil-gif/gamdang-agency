@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ConsentCheckbox } from "@/components/ConsentCheckbox";
+import { NicknameHint } from "@/components/NicknameHint";
+import { CONSENT_TEXT } from "@/lib/consent";
 import { BOOKING, CONTACT, formatHourEN } from "@/lib/constants";
 
 // Wizard จองถ่ายโปรไฟล์ 4 step (ตามดีไซน์หน้าบ้าน WP เดิมเป๊ะ):
@@ -216,6 +219,8 @@ export function BookingWizard({ dates }: { dates: WizardDate[] }) {
           nationality: fd.get("nationality"),
           line_id_token: lineIdToken, // เชื่อม LINE อัตโนมัติ (ถ้าเปิดใน LINE)
           talent_id: selectedTalentId, // สมาชิกเดิม — ผูกการจองกับโปรไฟล์เลย
+          consent_data: fd.has("consent_data"),
+          consent_public: fd.has("consent_public"),
           website: fd.get("website"), // honeypot
           slip: dataUrl,
         }),
@@ -486,6 +491,7 @@ export function BookingWizard({ dates }: { dates: WizardDate[] }) {
                   placeholder={placeholder}
                   className="h-11 w-full rounded-xl border border-neutral-300 px-3 text-sm outline-none transition placeholder:text-neutral-300 focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20"
                 />
+                {name.startsWith("nickname") && <NicknameHint inputId={name} />}
               </div>
             ))}
 
@@ -626,6 +632,12 @@ export function BookingWizard({ dates }: { dates: WizardDate[] }) {
                 {slipName ? `🧾 ${slipName} — กดเพื่อเปลี่ยน` : "📎 แนบสลิปโอนเงิน * (JPG/PNG/PDF ≤ 5MB)"}
               </button>
             </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <p className="text-sm font-bold text-neutral-700">ข้อยินยอม (Consent)</p>
+            <ConsentCheckbox name="consent_data" required text={CONSENT_TEXT.dataUse} />
+            <ConsentCheckbox name="consent_public" optional text={CONSENT_TEXT.publicWeb} />
           </div>
 
           {lineLinked && (

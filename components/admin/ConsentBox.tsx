@@ -2,6 +2,12 @@ import { setPublicConsentByAdmin } from "@/actions/consent";
 import { formatThaiDate } from "@/lib/datetime";
 import { supabase } from "@/lib/supabase/server";
 
+const SOURCE: Record<string, string> = {
+  apply: "ผู้สมัครติ๊กเองในหน้าสมัคร",
+  booking: "ลูกค้าติ๊กเองในหน้าจองถ่าย",
+  admin: "แอดมินบันทึกแทน",
+};
+
 // กล่องความยินยอมในหน้าโปรไฟล์หลังบ้าน: ขึ้นหน้าเว็บได้ไหม + ใครยินยอมเมื่อไหร่
 // ปุ่มใช้ตอนเจ้าตัวแจ้งทางแชท/โทรศัพท์/เอกสาร (ข้อความยินยอมบอกว่าขอเอาออกได้ทุกเมื่อ)
 export async function ConsentBox({
@@ -44,7 +50,7 @@ export async function ConsentBox({
           {history.map((h) => (
             <li key={h.created_at}>
               {formatThaiDate(h.created_at)} ·{" "}
-              {h.source === "admin" ? "แอดมินบันทึกแทน" : "ผู้สมัครติ๊กเองในหน้าสมัคร"} ·
+              {SOURCE[h.source as string] ?? h.source} ·
               ขึ้นหน้าเว็บ: {h.public_web ? "ยินยอม" : "ไม่ยินยอม"}
               {h.data_use && " · เก็บและใช้ข้อมูล: ยินยอม"}
               {h.guardian && " · ผู้ปกครองให้ความยินยอมแทน"}

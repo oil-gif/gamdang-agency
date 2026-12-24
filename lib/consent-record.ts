@@ -4,8 +4,9 @@ import { refreshPublicRoster } from "@/lib/public-roster-cache";
 import { supabase } from "@/lib/supabase/server";
 
 type Consent = {
-  talentId: string;
-  source: "apply" | "admin";
+  talentId?: string | null; // ว่างได้เฉพาะตอนจองถ่าย (ยังไม่มีโปรไฟล์)
+  bookingId?: string;
+  source: "apply" | "admin" | "booking";
   dataUse?: boolean | null;
   publicWeb: boolean;
   guardian?: boolean | null;
@@ -14,7 +15,8 @@ type Consent = {
 /** เก็บประวัติ 1 แถว · คืน false ถ้าไม่สำเร็จ (ไม่ throw — ผู้เรียกตัดสินใจเอง) */
 export async function logConsent(c: Consent): Promise<boolean> {
   const { error } = await supabase.from("consents").insert({
-    talent_id: c.talentId,
+    talent_id: c.talentId ?? null,
+    ...(c.bookingId ? { booking_id: c.bookingId } : {}),
     source: c.source,
     data_use: c.dataUse ?? null,
     public_web: c.publicWeb,
