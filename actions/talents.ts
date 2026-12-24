@@ -8,6 +8,7 @@ import { CATEGORIES, ETHNICITIES, TALENTS_PAGE_SIZE } from "@/lib/constants";
 import { yearsAgo } from "@/lib/age";
 import { getTalentSession } from "@/lib/auth/talent-session";
 import { verifyDangerCode } from "@/lib/danger";
+import { setPublicWeb } from "@/lib/consent-record";
 import { refreshPublicRoster } from "@/lib/public-roster-cache";
 
 // รูปตัวแทนของ talent สำหรับการ์ด/ลิสต์ — เลือก "รูปหลัก → หน้าตรง" ก่อนเสมอ
@@ -651,6 +652,8 @@ export async function saveTalentSelf(formData: FormData) {
         `/apply/edit?error=${encodeURIComponent("บันทึกไม่สำเร็จ กรุณาลองใหม่")}`,
       );
     }
+    // ยังไม่ถึงขั้นตอนยินยอม (step 3) → ห้ามขึ้นหน้าเว็บ ต่อให้แอดมินอนุมัติก่อน
+    await setPublicWeb(created.id, false);
     revalidatePath("/apply/profiles");
     // ไปขั้นตอน 2 (อัพโหลดรูปทำ Comp Card) ต่อทันที
     redirect(`/apply/edit?id=${created.id}&step=2&saved=1`);

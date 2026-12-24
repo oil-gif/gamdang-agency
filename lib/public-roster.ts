@@ -126,6 +126,8 @@ async function buildRoster(): Promise<RosterTalent[]> {
         .select(TALENT_COLUMNS, { count: "exact" })
         .eq("status", "active")
         .is("deletion_requested_at", null)
+        // ไม่ยินยอมให้ขึ้นเว็บ = ซ่อน · null (คนเดิมก่อนมีระบบบันทึก) ยังแสดง
+        .not("public_consent", "is", false)
         .order("id")
         .range(from, to),
     ),

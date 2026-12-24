@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { NicknameHint } from "@/components/NicknameHint";
 import { SocialIcon } from "@/components/SocialIcon";
 import { CATEGORIES, ETHNICITIES } from "@/lib/constants";
 import { SOCIAL_PLATFORMS } from "@/lib/social";
@@ -187,6 +188,7 @@ export function TalentForm({
               defaultValue={talent?.nickname_en ?? ""}
               required
             />
+            <NicknameHint inputId="nickname_en" />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="nickname_th">ชื่อเล่น (ไทย)</Label>
@@ -195,6 +197,7 @@ export function TalentForm({
               name="nickname_th"
               defaultValue={talent?.nickname_th ?? ""}
             />
+            <NicknameHint inputId="nickname_th" />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="full_name">ชื่อ-นามสกุลจริง (Full Name)</Label>

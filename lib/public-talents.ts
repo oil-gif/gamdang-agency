@@ -40,6 +40,7 @@ export async function getPublicTabCounts(): Promise<Record<PublicTab, number>> {
       .from("talents")
       .select("id", { count: "exact", head: true })
       .eq("status", "active")
+      .not("public_consent", "is", false)
       .eq(tabFilter(tab), true);
     return n ?? 0;
   };
@@ -62,6 +63,8 @@ export async function getPublicTalentsPage(
     .from("talents")
     .select("*", { count: "exact" })
     .eq("status", "active")
+    // ไม่ยินยอมให้ขึ้นเว็บ = ซ่อน (กติกาเดียวกับ lib/public-roster)
+    .not("public_consent", "is", false)
     .eq(tabFilter(tab), true)
     .order("created_at", { ascending: false })
     .range(from, from + PUBLIC_PAGE_SIZE - 1);

@@ -1,0 +1,37 @@
+import "server-only";
+import { CONSENT_VERSION } from "@/lib/consent";
+import { refreshPublicRoster } from "@/lib/public-roster-cache";
+import { supabase } from "@/lib/supabase/server";
+
+type Consent = {
+  talentId: string;
+  source: "apply" | "admin";
+  dataUse?: boolean | null;
+  publicWeb: boolean;
+  guardian?: boolean | null;
+};
+
+/** เก็บประวัติ 1 แถว · คืน false ถ้าไม่สำเร็จ (ไม่ throw — ผู้เรียกตัดสินใจเอง) */
+export async function logConsent(c: Consent): Promise<boolean> {
+  const { error } = await supabase.from("consents").insert({
+    talent_id: c.talentId,
+    source: c.source,
+    data_use: c.dataUse ?? null,
+    public_web: c.publicWeb,
+    guardian: c.guardian ?? null,
+    text_version: CONSENT_VERSION,
+  });
+  if (error) console.error("consent log failed:", c.source, error.message);
+  return !error;
+}
+
+/** ตั้งว่าโปรไฟล์นี้ขึ้นหน้าเว็บสาธารณะได้ไหม แล้วให้หน้าเว็บอัปเดตทันที */
+export async function setPublicWeb(talentId: string, allowed: boolean): Promise<boolean> {
+  const { error } = await supabase
+    .from("talents")
+    .update({ public_consent: allowed })
+    .eq("id", talentId);
+  if (error) console.error("public_consent update failed:", error.message);
+  refreshPublicRoster();
+  return !error;
+}

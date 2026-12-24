@@ -97,6 +97,13 @@ export default async function ApprovalsPage() {
                     </p>
                     {t.phone && <p>📞 {t.phone}</p>}
                     {social && <p className="truncate">{social}</p>}
+                    {t.public_consent !== true && (
+                      <p className="text-xs text-amber-700">
+                        {t.public_consent === false
+                          ? "ยังไม่ยินยอมให้ขึ้นหน้าเว็บ — อนุมัติแล้วจะยังไม่แสดง"
+                          : "ยังไม่มีบันทึกความยินยอม"}
+                      </p>
+                    )}
                   </div>
 
                   <div className="mt-auto flex gap-2 pt-3">

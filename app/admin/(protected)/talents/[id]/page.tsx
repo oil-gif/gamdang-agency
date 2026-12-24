@@ -5,6 +5,7 @@ import {
   getTalent,
   getTalentAdminSummary,
 } from "@/actions/talents";
+import { ConsentBox } from "@/components/admin/ConsentBox";
 import { TalentProfileHeader } from "@/components/admin/TalentProfileHeader";
 import { CompcardStudio } from "@/components/compcard/CompcardStudio";
 import { TalentForm } from "@/components/talent/TalentForm";
@@ -96,6 +97,7 @@ export default async function EditTalentPage({
         </p>
       )}
       <TalentProfileHeader talent={talent} summary={summary} />
+      <ConsentBox talentId={id} publicConsent={talent.public_consent} />
 
       <TalentPhotos
         talentId={id}

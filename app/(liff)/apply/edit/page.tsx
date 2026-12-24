@@ -271,6 +271,7 @@ export default async function ApplyEditPage({
             variant={variant}
             compcardPath={compcardPath}
             singlePhotoPath={singlePath}
+            publicConsent={talent!.public_consent === true}
           />
         )}
       </main>
