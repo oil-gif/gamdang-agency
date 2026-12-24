@@ -9,23 +9,20 @@ import { CONSENT_TEXT } from "@/lib/consent";
 
 // ข้อความเด้งตอนคนเก่า (ยังไม่เคยถูกถาม) เข้ามาแก้โปรไฟล์ — ถามครั้งเดียว
 // ต้องตอบก่อนแก้ต่อ: ติ๊ก = ขึ้นหน้าเว็บ · ไม่ติ๊ก = ไม่โชว์ (พี่เจ้าของกำหนด)
+// ไม่ถามข้อผู้ปกครองที่นี่ (พี่กำหนด: ให้สั้น) — ข้อนั้นอยู่ในขั้นยืนยัน step 3
 // กดกลับ/ปิดไปโดยไม่ตอบ = ยังไม่ได้แก้อะไร คงสถานะเดิม
 export function WebConsentDialog({
   talentId,
   name,
-  guardianNeeded,
 }: {
   talentId: string;
   name: string;
-  guardianNeeded: boolean;
 }) {
   const router = useRouter();
   const [publicWeb, setPublicWeb] = useState(false);
-  const [guardian, setGuardian] = useState(false);
   const [done, setDone] = useState(false);
   const [saving, startSaving] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const askGuardian = publicWeb && guardianNeeded;
 
   if (done) return null;
 
@@ -33,7 +30,7 @@ export function WebConsentDialog({
     setError(null);
     startSaving(async () => {
       try {
-        const res = await saveWebConsent(talentId, { publicWeb, guardian });
+        const res = await saveWebConsent(talentId, publicWeb);
         if (!res.ok) return setError(res.error);
         setDone(true);
         router.refresh();
@@ -66,16 +63,9 @@ export function WebConsentDialog({
             checked={publicWeb}
             onChange={(e) => setPublicWeb(e.target.checked)}
           />
-          {askGuardian && (
-            <ConsentCheckbox
-              text={CONSENT_TEXT.guardian}
-              checked={guardian}
-              onChange={(e) => setGuardian(e.target.checked)}
-            />
-          )}
           <button
             type="button"
-            disabled={saving || (askGuardian && !guardian)}
+            disabled={saving}
             onClick={submit}
             className="w-full rounded-full bg-gradient-to-r from-[#1D4ED8] to-[#B82233] py-3 text-sm font-bold text-white shadow-md transition hover:opacity-95 disabled:opacity-40"
           >

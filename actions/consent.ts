@@ -44,23 +44,15 @@ export async function saveApplyConsent(
 // ข้อความเด้งตอนคนเก่าเข้ามาแก้โปรไฟล์ — ถามเฉพาะเรื่องขึ้นหน้าเว็บ
 export async function saveWebConsent(
   talentId: string,
-  input: { publicWeb: boolean; guardian: boolean },
+  allowed: boolean,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const talent = await getOwnedTalent(talentId);
   if (!talent) return { ok: false, error: SESSION_ERROR };
 
-  const publicWeb = input.publicWeb === true;
-  const guardianNeeded = publicWeb && needsGuardian(talent.dob);
-  if (guardianNeeded && input.guardian !== true) {
-    return { ok: false, error: REQUIRED_ERROR };
-  }
+  const publicWeb = allowed === true;
   const saved =
-    (await logConsent({
-      talentId,
-      source: "apply",
-      publicWeb,
-      guardian: guardianNeeded ? true : null,
-    })) && (await setPublicWeb(talentId, publicWeb));
+    (await logConsent({ talentId, source: "apply", publicWeb })) &&
+    (await setPublicWeb(talentId, publicWeb));
   if (!saved) return { ok: false, error: SAVE_ERROR };
   return { ok: true };
 }
