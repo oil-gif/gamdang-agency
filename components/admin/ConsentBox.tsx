@@ -29,7 +29,7 @@ export async function ConsentBox({
       ? { text: "ยินยอมให้แสดงบนหน้าเว็บ", tone: "border-emerald-200 bg-emerald-50 text-emerald-800" }
       : publicConsent === false
         ? { text: "ไม่แสดงบนหน้าเว็บ (ยังไม่ได้ยินยอมข้อนี้)", tone: "border-amber-200 bg-amber-50 text-amber-800" }
-        : { text: "ยังไม่มีบันทึกความยินยอม (แสดงบนหน้าเว็บตามเดิม)", tone: "border-neutral-200 bg-white text-neutral-700" };
+        : { text: "ยังไม่มีบันทึกเรื่องขึ้นหน้าเว็บ (แสดงตามเดิม)", tone: "border-neutral-200 bg-white text-neutral-700" };
 
   return (
     <section className={`rounded-xl border px-4 py-3 ${state.tone}`}>
@@ -51,7 +51,7 @@ export async function ConsentBox({
             <li key={h.created_at}>
               {formatThaiDate(h.created_at)} ·{" "}
               {SOURCE[h.source as string] ?? h.source} ·
-              ขึ้นหน้าเว็บ: {h.public_web ? "ยินยอม" : "ไม่ยินยอม"}
+              ขึ้นหน้าเว็บ: {h.public_web == null ? "ไม่ได้ถาม" : h.public_web ? "ยินยอม" : "ไม่ยินยอม"}
               {h.data_use && " · เก็บและใช้ข้อมูล: ยินยอม"}
               {h.guardian && " · ผู้ปกครองให้ความยินยอมแทน"}
               {h.source !== "admin" && ` · ข้อความฉบับ ${h.text_version}`}

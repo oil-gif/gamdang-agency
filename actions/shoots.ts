@@ -13,7 +13,6 @@ import {
   pushLineMessage,
   type LineFailReason,
 } from "@/lib/line-messaging";
-import { setPublicWeb } from "@/lib/consent-record";
 import { supabase } from "@/lib/supabase/server";
 
 // ===== รอบถ่าย (shooting days) =====
@@ -937,12 +936,11 @@ export async function createTalentFromBooking(formData: FormData) {
     .eq("id", id);
 
   // พาความยินยอมที่ติ๊กไว้ตอนจองตามมาที่โปรไฟล์ (คิวก่อนมีระบบนี้ไม่มีบันทึก)
-  const { data: consent } = await supabase
+  const { error: consentError } = await supabase
     .from("consents")
     .update({ talent_id: talent.id })
-    .eq("booking_id", id)
-    .select("public_web");
-  if (consent?.[0]) await setPublicWeb(talent.id, consent[0].public_web);
+    .eq("booking_id", id);
+  if (consentError) console.error("booking consent link failed:", consentError.message);
 
   revalidatePath(`/admin/shoots/${dayId}`);
   revalidatePath("/admin/talents");

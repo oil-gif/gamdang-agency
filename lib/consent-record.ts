@@ -8,7 +8,7 @@ type Consent = {
   bookingId?: string;
   source: "apply" | "admin" | "booking";
   dataUse?: boolean | null;
-  publicWeb: boolean;
+  publicWeb: boolean | null; // null = ไม่ได้ถาม (หน้าจองถ่าย)
   guardian?: boolean | null;
 };
 

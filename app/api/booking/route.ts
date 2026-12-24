@@ -6,7 +6,7 @@ import { pushLineMessage } from "@/lib/line-messaging";
 import { thaiDateLabel } from "@/lib/booking";
 import { verifyLineIdToken } from "@/lib/line-verify";
 import { SITE_URL } from "@/lib/site";
-import { logConsent, setPublicWeb } from "@/lib/consent-record";
+import { logConsent } from "@/lib/consent-record";
 import { supabase } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -198,10 +198,8 @@ export async function POST(req: NextRequest) {
   // บันทึกความยินยอม — ลูกค้าโอนเงินมาแล้ว ห้ามให้การจองล้มเพราะเรื่องนี้
   // (แท็บที่เปิดค้างก่อนมีช่องติ๊กจะไม่ส่งค่ามา → ไม่บันทึก ดีกว่าบันทึกเท็จ)
   if (body.consent_data === true) {
-    const publicWeb = body.consent_public === true;
-    await logConsent({ talentId, bookingId, source: "booking", dataUse: true, publicWeb });
-    // สมาชิกเดิม: ติ๊ก = อนุญาต · ไม่ติ๊ก ≠ ขอถอน จึงไม่ไปซ่อนโปรไฟล์ที่มีอยู่
-    if (talentId && publicWeb) await setPublicWeb(talentId, true);
+    // ไม่ได้ถามเรื่องขึ้นหน้าเว็บ (พี่กำหนด) → null และไม่แตะ public_consent
+    await logConsent({ talentId, bookingId, source: "booking", dataUse: true, publicWeb: null });
   }
 
   // แจ้งเตือนแอดมินทาง LINE (best-effort — พังก็ไม่ทำให้การจองล้ม)

@@ -220,7 +220,6 @@ export function BookingWizard({ dates }: { dates: WizardDate[] }) {
           line_id_token: lineIdToken, // เชื่อม LINE อัตโนมัติ (ถ้าเปิดใน LINE)
           talent_id: selectedTalentId, // สมาชิกเดิม — ผูกการจองกับโปรไฟล์เลย
           consent_data: fd.has("consent_data"),
-          consent_public: fd.has("consent_public"),
           website: fd.get("website"), // honeypot
           slip: dataUrl,
         }),
@@ -637,7 +636,6 @@ export function BookingWizard({ dates }: { dates: WizardDate[] }) {
           <div className="space-y-2.5">
             <p className="text-sm font-bold text-neutral-700">ข้อยินยอม (Consent)</p>
             <ConsentCheckbox name="consent_data" required text={CONSENT_TEXT.dataUse} />
-            <ConsentCheckbox name="consent_public" optional text={CONSENT_TEXT.publicWeb} />
           </div>
 
           {lineLinked && (
