@@ -8,9 +8,7 @@ import { CATEGORIES, ETHNICITIES, TALENTS_PAGE_SIZE } from "@/lib/constants";
 import { yearsAgo } from "@/lib/age";
 import { getTalentSession } from "@/lib/auth/talent-session";
 import { verifyDangerCode } from "@/lib/danger";
-
-// 4 ช่องบังคับของคอมการ์ด (ตรงกับ REQUIRED_SLOTS ใน lib/compcard.ts)
-const REQUIRED_SLOT_KEYS = ["headshot", "half", "lifestyle", "full"] as const;
+import { refreshPublicRoster } from "@/lib/public-roster-cache";
 
 // รูปตัวแทนของ talent สำหรับการ์ด/ลิสต์ — เลือก "รูปหลัก → หน้าตรง" ก่อนเสมอ
 // (compcard_slots.single = รูปหลัก, headshot = หน้าตรง) แล้วค่อย fallback เป็น
@@ -151,151 +149,8 @@ export async function getTalent(id: string) {
   return data;
 }
 
-// หน้า /talents สาธารณะ: เรียงเพื่อความสวย+ขายลูกค้า —
-// มีรูปก่อน → follower มากสุดก่อน → ใหม่สุด (คนไม่มีรูปไปท้าย)
-// จำนวน talent ไม่เยอะ (หลักร้อย) ดึงทั้งหมดแล้วเรียง/แบ่งหน้าใน JS ได้สบาย
-// ⚠️ PostgREST คืนแถวได้สูงสุด 1000 แถวต่อ 1 คำสั่ง แต่ talent_photos โตเกิน
-// 1000 แถวไปแล้ว (1557 แถว ณ 2026-08-11) — ยิง .in() ทีเดียวจะได้รูปไม่ครบ
-// คนที่รูปตกขอบจะถูกมองว่า "ไม่มีรูป" แล้วหายจากหน้า /talents ทั้งที่มีรูป
-// และหายไม่ซ้ำหน้าเดิมทุกครั้ง เพราะ display_order ซ้ำกันเยอะ ลำดับเลยไม่คงที่
-// (เจอตอนทำแถบสถิติ: โหลดรอบนึงได้ 407 คน อีกรอบเหลือ 209 คน)
-// → แบ่งยิงทีละก้อน ก้อนละ 150 คน (~500 แถว) ให้ไม่มีทางชนเพดาน
-const PHOTO_ID_BATCH = 150;
-
-type TalentPhotoRow = {
-  talent_id: string;
-  kind: string;
-  storage_path: string;
-  display_order: number | null;
-};
-
-async function fetchTalentPhotos(ids: string[]): Promise<TalentPhotoRow[]> {
-  const out: TalentPhotoRow[] = [];
-  for (let i = 0; i < ids.length; i += PHOTO_ID_BATCH) {
-    const { data } = await supabase
-      .from("talent_photos")
-      .select("talent_id, kind, storage_path, display_order")
-      .in("talent_id", ids.slice(i, i + PHOTO_ID_BATCH))
-      .order("display_order", { ascending: true });
-    if (data) out.push(...(data as TalentPhotoRow[]));
-  }
-  return out;
-}
-
-export async function getPublicTalents(filters: TalentFilters = {}, page = 1) {
-  let query = supabase.from("talents").select("*").eq("status", "active");
-
-  if (filters.q) {
-    const term = filters.q.replace(/[%,]/g, "");
-    query = query.or(
-      `nickname_th.ilike.%${term}%,nickname_en.ilike.%${term}%,code.ilike.%${term}%`,
-    );
-  }
-  if (filters.role === "model") query = query.eq("is_model", true);
-  if (filters.role === "influencer") query = query.eq("is_influencer", true);
-  if (filters.role === "ai") query = query.eq("is_ai_model", true);
-  if (filters.gender) query = query.eq("gender", filters.gender);
-  if (filters.tier) query = query.eq("tier", filters.tier);
-  if (filters.category) query = query.contains("categories", [filters.category]);
-  if (filters.ethnicity) query = query.contains("ethnicities", [filters.ethnicity]);
-  if (filters.minHeight) query = query.gte("height_cm", filters.minHeight);
-  if (filters.maxHeight) query = query.lte("height_cm", filters.maxHeight);
-  if (filters.minAge) query = query.lte("dob", yearsAgo(filters.minAge));
-  if (filters.maxAge) query = query.gte("dob", yearsAgo(filters.maxAge + 1));
-
-  const { data: talents, error } = await query;
-  if (error) throw new Error(error.message);
-  if (!talents || talents.length === 0) return { talents: [], total: 0 };
-
-  const photos = await fetchTalentPhotos(talents.map((t) => t.id));
-
-  const withPhoto = talents
-    // ซ่อนคนที่ขอลบประวัติออกจากหน้าสาธารณะทันที (defensive: ถ้ายังไม่รัน
-    // migration 016 field จะเป็น undefined → ไม่กรองใคร)
-    .filter(
-      (t) => !(t as { deletion_requested_at?: string | null }).deletion_requested_at,
-    )
-    .map((t) => {
-      const mine = (photos ?? []).filter((p) => p.talent_id === t.id);
-      const slots = (t.compcard_slots ?? {}) as Record<string, string>;
-      // "รูปพอร์ตเทรต" = รูปเดี่ยวจริงๆ (ไม่ใช่รูปคอมการ์ดย่อ ซึ่งขึ้นการ์ดแล้วไม่สวย)
-      const portrait =
-        slots.single ??
-        slots.headshot ??
-        mine.find((p) => p.kind === "gallery")?.storage_path ??
-        null;
-      const compcard = mine.find((p) => p.kind === "compcard")?.storage_path ?? null;
-      return {
-        ...t,
-        // มีรูปเดี่ยวใช้รูปเดี่ยว · ไม่มีก็ใช้คอมการ์ดไปก่อน (แต่จะถูกจัดไว้ท้ายสุด)
-        photo_path: portrait ?? compcard,
-        _hasPortrait: portrait ? 1 : 0,
-        _hasCompcard: !!compcard,
-        _slotsDone: REQUIRED_SLOT_KEYS.filter((k) => slots[k]).length,
-      };
-    })
-    // ซ่อนเฉพาะคนที่ไม่มีรูปเลย (การ์ดจะเป็นช่องเทา ไม่มีอะไรให้ดู)
-    // — คนที่มีแต่คอมการ์ดยังโชว์ แต่ไปอยู่ท้ายสุด
-    .filter((t) => t.photo_path);
-
-  // เคยมาถ่ายกับแก้มแดงจริง (เช็คอินหน้างานแล้ว) — ใช้เป็นคะแนนความน่าเชื่อถือ
-  const shotIds = new Set<string>();
-  if (withPhoto.length > 0) {
-    const { data: shot } = await supabase
-      .from("shoot_bookings")
-      .select("talent_id")
-      .not("talent_id", "is", null)
-      .not("arrived_at", "is", null)
-      .in(
-        "talent_id",
-        withPhoto.map((t) => t.id),
-      );
-    for (const b of shot ?? []) if (b.talent_id) shotIds.add(b.talent_id);
-  }
-
-  // คะแนน "ความครบ/พร้อมเสนอ" 0-3: มีคอมการ์ด + อัพรูปครบ 4 ช่อง + เคยมาถ่ายจริง
-  const quality = (t: (typeof withPhoto)[number]) =>
-    (t._hasCompcard ? 1 : 0) +
-    (t._slotsDone >= REQUIRED_SLOT_KEYS.length ? 1 : 0) +
-    (shotIds.has(t.id) ? 1 : 0);
-
-  const rating = (t: { rating?: number | null }) => t.rating ?? 0;
-  const followers = (t: { max_followers?: number | null }) => t.max_followers ?? 0;
-  const newest = (a: { created_at: string }, b: { created_at: string }) =>
-    new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-
-  // คนมีรูปเดี่ยวขึ้นก่อนเสมอ — คนที่มีแต่คอมการ์ดไปต่อท้ายสุด (ยังโชว์อยู่)
-  const portraitFirst = (
-    a: { _hasPortrait: number },
-    b: { _hasPortrait: number },
-  ) => b._hasPortrait - a._hasPortrait;
-
-  if (filters.role === "influencer") {
-    // แท็บ Influencer: รูปเดี่ยวก่อน → ผู้ติดตามมากสุด → ดาว → ความครบ → ใหม่สุด
-    withPhoto.sort(
-      (a, b) =>
-        portraitFirst(a, b) ||
-        followers(b) - followers(a) ||
-        rating(b) - rating(a) ||
-        quality(b) - quality(a) ||
-        newest(a, b),
-    );
-  } else {
-    // แท็บอื่น (All/Model/AI): รูปเดี่ยวก่อน → ดาว → ความครบ → follower → ใหม่สุด
-    withPhoto.sort(
-      (a, b) =>
-        portraitFirst(a, b) ||
-        rating(b) - rating(a) ||
-        quality(b) - quality(a) ||
-        followers(b) - followers(a) ||
-        newest(a, b),
-    );
-  }
-
-  const total = withPhoto.length;
-  const from = (page - 1) * TALENTS_PAGE_SIZE;
-  return { talents: withPhoto.slice(from, from + TALENTS_PAGE_SIZE), total };
-}
+// รายชื่อหน้า /talents สาธารณะ → ดู lib/public-roster.ts
+// ⚠️ action ไหนแก้สิ่งที่โชว์บนหน้านั้น ต้องเรียก refreshPublicRoster() ด้วย
 
 // The approval queue: everyone waiting for admin review (mostly LINE
 // self-applicants). Includes each talent's comp card path so the queue can
@@ -340,43 +195,6 @@ export async function getTalentCounts() {
   };
   const [total, active] = await Promise.all([count(), count("active")]);
   return { total, active };
-}
-
-// ตัวเลขโชว์บนแถบสถิติหน้า /talents (หน้าที่ลูกค้าเปิดดู)
-//
-// ⚠️ ต้องนับด้วย "กติกาการมองเห็น" ชุดเดียวกับ getPublicTalents เป๊ะๆ คือ
-// active + ไม่ได้ขอลบประวัติ + มีรูปให้ดู (รูปเดี่ยวหรือคอมการ์ด) ไม่งั้นเลข
-// บนแถบจะมากกว่าจำนวนการ์ดที่กดดูได้จริง — บนหน้าที่ลูกค้าเปิด เลขไม่ตรง
-// = เสียความน่าเชื่อถือ (เคยพลาดมาแล้ว: นับดิบได้ 453 แต่ดูได้จริง 407)
-// แก้กติกาที่ getPublicTalents เมื่อไหร่ ต้องแก้ที่นี่ด้วย
-export async function getPublicTalentCounts() {
-  const { data: talents } = await supabase
-    .from("talents")
-    .select(
-      "id, is_model, is_influencer, is_ai_model, compcard_slots, deletion_requested_at",
-    )
-    .eq("status", "active");
-  const live = (talents ?? []).filter((t) => !t.deletion_requested_at);
-  if (live.length === 0) return { total: 0, model: 0, influencer: 0, ai: 0 };
-
-  const photos = await fetchTalentPhotos(live.map((t) => t.id));
-  const hasPhotoRow = new Set(
-    photos
-      .filter((p) => p.kind === "gallery" || p.kind === "compcard")
-      .map((p) => p.talent_id),
-  );
-
-  const visible = live.filter((t) => {
-    const slots = (t.compcard_slots ?? {}) as Record<string, string>;
-    return Boolean(slots.single || slots.headshot) || hasPhotoRow.has(t.id);
-  });
-
-  return {
-    total: visible.length,
-    model: visible.filter((t) => t.is_model).length,
-    influencer: visible.filter((t) => t.is_influencer).length,
-    ai: visible.filter((t) => t.is_ai_model).length,
-  };
 }
 
 export async function getPendingCount() {
@@ -451,6 +269,7 @@ export async function deleteStaleTalent(formData: FormData) {
   }
   const { error } = await supabase.from("talents").delete().eq("id", id);
   if (error) throw new Error(error.message);
+  refreshPublicRoster();
   revalidatePath("/admin");
   revalidatePath("/admin/talents");
 }
@@ -462,6 +281,7 @@ export async function approveTalent(formData: FormData) {
     .update({ status: "active" })
     .eq("id", id);
   if (error) throw new Error(error.message);
+  refreshPublicRoster();
   revalidatePath("/admin/approvals");
   revalidatePath("/admin/talents");
 }
@@ -491,6 +311,7 @@ export async function rejectTalent(formData: FormData) {
     .update({ status: "rejected" })
     .eq("id", id);
   if (error) throw new Error(error.message);
+  refreshPublicRoster();
   revalidatePath("/admin/approvals");
   revalidatePath("/admin/talents");
 }
@@ -624,6 +445,7 @@ export async function saveTalent(formData: FormData) {
     if (error) {
       redirect(`${backTo}?error=${encodeURIComponent(`บันทึกไม่สำเร็จ: ${error.message}`)}`);
     }
+    refreshPublicRoster();
     revalidatePath("/admin/talents");
     revalidatePath(`/admin/talents/${id}`);
     // อยู่หน้าโปรไฟล์เดิม — เดิมเด้งกลับไปหน้ารายการ ทำให้แอดมินต้องไล่หาคนนั้นใหม่
@@ -646,6 +468,7 @@ export async function saveTalent(formData: FormData) {
     );
   }
 
+  refreshPublicRoster();
   revalidatePath("/admin/talents");
   // Go straight to the edit page so photos can be added right away.
   redirect(`/admin/talents/${created.id}`);
@@ -839,6 +662,7 @@ export async function saveTalentSelf(formData: FormData) {
     .eq("id", owned!.id);
   if (error) throw new Error(error.message);
 
+  refreshPublicRoster();
   revalidatePath(backTo);
   redirect(`${backTo}&step=2&saved=1`);
 }
@@ -869,6 +693,7 @@ export async function deleteTalent(formData: FormData) {
   }
   const { error } = await supabase.from("talents").delete().eq("id", id);
   if (error) throw new Error(error.message);
+  refreshPublicRoster();
   revalidatePath("/admin/talents");
   redirect("/admin/talents");
 }
@@ -965,6 +790,7 @@ export async function deleteDuplicateTalent(formData: FormData) {
   }
   const { error } = await supabase.from("talents").delete().eq("id", id);
   if (error) throw new Error(error.message);
+  refreshPublicRoster();
   revalidatePath("/admin/duplicates");
   revalidatePath("/admin/talents");
   revalidatePath("/admin");
@@ -984,6 +810,7 @@ export async function setTalentRating(formData: FormData) {
       `/admin/talents/${id}?error=${encodeURIComponent("ให้ดาวไม่สำเร็จ (ยังไม่ได้รัน migration 019)")}`,
     );
   }
+  refreshPublicRoster();
   revalidatePath(`/admin/talents/${id}`);
   revalidatePath("/admin/talents");
   revalidatePath("/talents");
@@ -1092,7 +919,7 @@ export async function clearAwaitingCompcard(formData: FormData) {
 
 // ===== คำขอลบประวัติ (self-service PDPA) =====
 // talent (แม่) กดขอลบโปรไฟล์ลูกเอง → ตั้ง deletion_requested_at → ซ่อนจาก
-// หน้าสาธารณะทันที (getPublicTalents กรองออก) แต่ข้อมูลยังอยู่จนแอดมิน approve
+// หน้าสาธารณะทันที (lib/public-roster กรองออก) แต่ข้อมูลยังอยู่จนแอดมิน approve
 
 export async function requestProfileDeletion(talentId: string) {
   const owned = await getOwnedTalent(talentId);
@@ -1105,6 +932,7 @@ export async function requestProfileDeletion(talentId: string) {
     // คอลัมน์ยังไม่มี (ยังไม่รัน migration 016) — ไม่ให้ flow พัง
     return { ok: false as const, error: error.message };
   }
+  refreshPublicRoster();
   revalidatePath("/apply/profiles");
   return { ok: true as const };
 }
@@ -1117,6 +945,7 @@ export async function cancelProfileDeletion(talentId: string) {
     .update({ deletion_requested_at: null })
     .eq("id", talentId);
   if (error) return { ok: false as const, error: error.message };
+  refreshPublicRoster();
   revalidatePath("/apply/profiles");
   return { ok: true as const };
 }
@@ -1152,6 +981,7 @@ export async function approveDeletion(formData: FormData) {
   }
   const { error } = await supabase.from("talents").delete().eq("id", id);
   if (error) throw new Error(error.message);
+  refreshPublicRoster();
   revalidatePath("/admin");
   revalidatePath("/admin/talents");
 }
@@ -1164,5 +994,6 @@ export async function rejectDeletionRequest(formData: FormData) {
     .update({ deletion_requested_at: null })
     .eq("id", id);
   if (error) throw new Error(error.message);
+  refreshPublicRoster();
   revalidatePath("/admin");
 }

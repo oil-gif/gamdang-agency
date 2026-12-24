@@ -21,8 +21,8 @@ export type GridCardSocial = {
   key: string;
   short: string;
   color: string;
-  url: string;
-  followers: number;
+  url?: string;
+  followers?: number;
 };
 
 export type TalentGridCardProps = {
@@ -46,6 +46,26 @@ export type TalentGridCardProps = {
   topFollower?: { short: string; color: string; count: string } | null;
   // AI model: character chips
   characters?: string[];
+  // ไม่ใส่ = ข้อความเดิม (หลังบ้าน/หน้าแรก) · หน้า /talents ส่งมาตามภาษาที่เลือก
+  text?: TalentGridCardText;
+};
+
+export type TalentGridCardText = {
+  noPhoto: string;
+  model: string;
+  influ: string;
+  ai: string;
+  cm: string;
+  kg: string;
+};
+
+const DEFAULT_TEXT: TalentGridCardText = {
+  noPhoto: "ไม่มีรูป",
+  model: "MODEL",
+  influ: "INFLU",
+  ai: "AI",
+  cm: "cm",
+  kg: "kg",
 };
 
 const GENDER_SYMBOL: Record<string, string> = {
@@ -55,15 +75,16 @@ const GENDER_SYMBOL: Record<string, string> = {
 };
 
 export function TalentGridCard(props: TalentGridCardProps) {
+  const text = props.text ?? DEFAULT_TEXT;
   // แยกเป็น 2 ชุด — มือถือการ์ดแคบ โชว์ได้แค่ชุดหลัก + รหัส (ลูกค้าใช้รหัส
   // อ้างอิงตอนทักมา) · จอที่ชี้เมาส์ได้ยังเห็นครบทุกอย่างเหมือนเดิม
   const metaMain = [
     props.gender ? GENDER_SYMBOL[props.gender] : null,
     props.ageText ?? null,
-    props.heightCm ? `${props.heightCm}cm` : null,
+    props.heightCm ? `${props.heightCm}${text.cm}` : null,
   ].filter(Boolean);
   const metaMore = [
-    props.weightKg ? `${props.weightKg}kg` : null,
+    props.weightKg ? `${props.weightKg}${text.kg}` : null,
     props.nationality ?? null,
   ].filter(Boolean);
   const meta = [...metaMain, ...metaMore, props.code ?? null].filter(Boolean);
@@ -83,7 +104,7 @@ export function TalentGridCard(props: TalentGridCardProps) {
         />
       ) : (
         <div className="flex size-full items-center justify-center text-xs text-neutral-400">
-          ไม่มีรูป
+          {text.noPhoto}
         </div>
       )}
 
@@ -126,17 +147,17 @@ export function TalentGridCard(props: TalentGridCardProps) {
         <div className="mt-1 flex flex-wrap items-center gap-1 [@media(hover:none)]:hidden sm:[@media(hover:none)]:flex">
           {props.roles.model && (
             <span className="rounded bg-white/20 px-1 py-px text-[8px] font-bold text-white backdrop-blur-sm">
-              MODEL
+              {text.model}
             </span>
           )}
           {props.roles.influ && (
             <span className="rounded bg-white/20 px-1 py-px text-[8px] font-bold text-white backdrop-blur-sm">
-              INFLU
+              {text.influ}
             </span>
           )}
           {props.roles.ai && (
             <span className="rounded bg-white/20 px-1 py-px text-[8px] font-bold text-white backdrop-blur-sm">
-              AI
+              {text.ai}
             </span>
           )}
           {props.characters?.map((c) => (

@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import sharp from "sharp";
+import { refreshPublicRoster } from "@/lib/public-roster-cache";
 import { supabase } from "@/lib/supabase/server";
 import { guardTalentWrite } from "@/lib/auth/upload-guard";
 
@@ -79,5 +80,6 @@ export async function POST(req: NextRequest) {
     .update({ compcard_awaiting_at: null })
     .eq("id", talentId);
 
+  refreshPublicRoster();
   return NextResponse.json({ ok: true, path });
 }

@@ -2,6 +2,7 @@
 
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
+import { refreshPublicRoster } from "@/lib/public-roster-cache";
 import { supabase } from "@/lib/supabase/server";
 
 export async function getInboxPhotos() {
@@ -83,6 +84,7 @@ export async function assignInboxPhoto(formData: FormData) {
   }
 
   await supabase.from("photo_inbox").delete().eq("id", inboxId);
+  refreshPublicRoster();
   revalidatePath("/admin/photos");
   revalidatePath(`/admin/talents/${talentId}`);
 }

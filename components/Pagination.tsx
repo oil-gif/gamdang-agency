@@ -1,5 +1,23 @@
 import Link from "next/link";
 
+export type PaginationText = {
+  nav: string;
+  first: string;
+  prev: string;
+  next: string;
+  last: string;
+  page: string;
+};
+
+const DEFAULT_TEXT: PaginationText = {
+  nav: "เลื่อนหน้า",
+  first: "หน้าแรก",
+  prev: "ก่อนหน้า",
+  next: "ถัดไป",
+  last: "หน้าสุดท้าย",
+  page: "หน้า",
+};
+
 // ตัวเลื่อนหน้าแบบเลือกหน้าได้ — มีปุ่มหน้าแรก/หน้าสุดท้าย + เลขหน้า
 // (เดิมมีแค่ ← ก่อนหน้า / ถัดไป → พอหน้าเยอะเลื่อนทีละหน้าเสียเวลา)
 // ใช้ได้ทั้งหน้าสาธารณะและหลังบ้าน — ส่ง hrefFor เพื่อคงตัวกรองเดิมไว้
@@ -7,10 +25,12 @@ export function Pagination({
   page,
   totalPages,
   hrefFor,
+  text = DEFAULT_TEXT,
 }: {
   page: number;
   totalPages: number;
   hrefFor: (page: number) => string;
+  text?: PaginationText;
 }) {
   if (totalPages <= 1) return null;
 
@@ -37,17 +57,17 @@ export function Pagination({
   return (
     <nav
       className="flex flex-wrap items-center justify-center gap-1.5 print:hidden"
-      aria-label="เลื่อนหน้า"
+      aria-label={text.nav}
     >
       {page > 1 ? (
         <>
-          <Link href={hrefFor(1)} className={`${box} ${idle}`} title="หน้าแรก">
+          <Link href={hrefFor(1)} className={`${box} ${idle}`} title={text.first}>
             «
           </Link>
           <Link
             href={hrefFor(page - 1)}
             className={`${box} ${idle}`}
-            title="ก่อนหน้า"
+            title={text.prev}
           >
             ←
           </Link>
@@ -95,14 +115,14 @@ export function Pagination({
           <Link
             href={hrefFor(page + 1)}
             className={`${box} ${idle}`}
-            title="ถัดไป"
+            title={text.next}
           >
             →
           </Link>
           <Link
             href={hrefFor(totalPages)}
             className={`${box} ${idle}`}
-            title="หน้าสุดท้าย"
+            title={text.last}
           >
             »
           </Link>
@@ -115,7 +135,7 @@ export function Pagination({
       )}
 
       <span className="ml-2 text-sm text-neutral-400">
-        หน้า {page} / {totalPages}
+        {text.page} {page} / {totalPages}
       </span>
     </nav>
   );

@@ -27,6 +27,25 @@ export function ageLabel(dob: string): string {
   return years < 10 ? `${years} ปี ${months} ด.` : `${years} ปี`;
 }
 
+// อายุแบบสากลสำหรับหน้า /talents (ใช้เหมือนกันทั้งไทย/อังกฤษ): "8Y 7M" · "12Y"
+// · ไม่ถึง 1 ปี = "8M" — กติกาเดียวกับ ageLabel (10 ปีขึ้นไปไม่โชว์เดือน)
+export function ageYM(dob: string): { years: number; label: string } | null {
+  const birth = new Date(dob);
+  if (Number.isNaN(birth.getTime())) return null;
+  const today = new Date();
+  let years = today.getFullYear() - birth.getFullYear();
+  let months = today.getMonth() - birth.getMonth();
+  if (today.getDate() < birth.getDate()) months -= 1;
+  if (months < 0) {
+    years -= 1;
+    months += 12;
+  }
+  if (years < 0) return null;
+  const label =
+    years === 0 ? `${months}M` : years < 10 ? `${years}Y ${months}M` : `${years}Y`;
+  return { years, label };
+}
+
 // อายุสำหรับคอมการ์ด (ตามที่พี่เจ้าของกำหนด):
 //  · เด็กต่ำกว่า 4 ปี → โชว์เศษเดือนด้วย เช่น 3 ปี 9 เดือน = "3.9"
 //    (ช่วงนี้เดือนต่างกันนิดเดียวหน้าตาต่างกันมาก ลูกค้าต้องรู้ละเอียด)

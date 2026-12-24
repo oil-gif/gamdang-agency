@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import sharp from "sharp";
 import { SLOTS } from "@/lib/compcard";
+import { refreshPublicRoster } from "@/lib/public-roster-cache";
 import { supabase } from "@/lib/supabase/server";
 import { guardTalentWrite } from "@/lib/auth/upload-guard";
 
@@ -91,5 +92,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: updErr.message }, { status: 500 });
   }
 
+  refreshPublicRoster();
   return NextResponse.json({ ok: true, path, slots });
 }

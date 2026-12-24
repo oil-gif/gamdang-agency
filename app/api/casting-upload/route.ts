@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import sharp from "sharp";
 import { verifySubmitToken } from "@/lib/auth/talent-session";
+import { refreshPublicRoster } from "@/lib/public-roster-cache";
 import { supabase } from "@/lib/supabase/server";
 
 // sharp is a native binding — must run on the Node.js runtime, not Edge.
@@ -44,6 +45,7 @@ export async function POST(req: NextRequest) {
       .from("project_talents")
       .update({ extra_photo_paths: current.filter((p) => p !== path) })
       .eq("id", pt.id);
+    refreshPublicRoster();
     return NextResponse.json({ ok: true });
   }
 
@@ -98,5 +100,6 @@ export async function POST(req: NextRequest) {
     storage_path: path,
   });
 
+  refreshPublicRoster();
   return NextResponse.json({ ok: true, path });
 }

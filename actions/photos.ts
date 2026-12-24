@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { refreshPublicRoster } from "@/lib/public-roster-cache";
 import { supabase } from "@/lib/supabase/server";
 import { getTalentSession } from "@/lib/auth/talent-session";
 import { isAdminAuthed } from "@/lib/supabase/auth-server";
@@ -68,6 +69,7 @@ export async function deletePhoto(formData: FormData) {
     }
   }
 
+  refreshPublicRoster();
   revalidatePath(`/admin/talents/${talentId}`);
   revalidatePath("/apply/edit");
 }

@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import sharp from "sharp";
+import { refreshPublicRoster } from "@/lib/public-roster-cache";
 import { supabase } from "@/lib/supabase/server";
 import { guardTalentWrite } from "@/lib/auth/upload-guard";
 
@@ -106,6 +107,7 @@ export async function POST(req: NextRequest) {
 
   revalidatePath(`/admin/talents/${talentId}`);
   revalidatePath("/admin/compcards");
+  refreshPublicRoster();
 
   return NextResponse.json({ ok: true, photo: photoRow });
 }
