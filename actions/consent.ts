@@ -10,7 +10,7 @@ import { isAdminAuthed } from "@/lib/supabase/auth-server";
 const SESSION_ERROR =
   "หมดเวลาเข้าสู่ระบบ กรุณาเปิดลิงก์สมัครใหม่อีกครั้งค่ะ (Session expired. Please open the link again.)";
 const REQUIRED_ERROR =
-  "กรุณาติ๊กข้อยินยอมที่จำเป็นให้ครบค่ะ (Please tick all required items.)";
+  "ข้อมูลมีการเปลี่ยนแปลง กรุณารีเฟรชหน้านี้แล้วติ๊กใหม่ค่ะ (Please reload this page and tick again.)";
 const SAVE_ERROR =
   "บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้งค่ะ (Could not save. Please try again.)";
 

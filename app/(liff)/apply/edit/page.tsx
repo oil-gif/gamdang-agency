@@ -100,6 +100,18 @@ export default async function ApplyEditPage({
     redirect(`/apply/edit?id=${id}&step=2&error=${encodeURIComponent(msg)}`);
   }
 
+  // ซ่อนอยู่เพราะ "เคยตอบว่าไม่ขึ้นเว็บ" (มีบันทึก) ≠ สมัครใหม่ที่ยังไม่ถึงขั้นยืนยัน
+  let webDeclined = false;
+  if (step === 3 && talent?.public_consent === false) {
+    const { count, error: consentError } = await supabase
+      .from("consents")
+      .select("id", { count: "exact", head: true })
+      .eq("talent_id", talent.id)
+      .eq("public_web", false);
+    // อ่านไม่ได้ → ถือว่าเคยปฏิเสธไว้ก่อน ดีกว่าเผลอเอาขึ้นเว็บ
+    webDeclined = !!consentError || (count ?? 0) > 0;
+  }
+
   const status = talent ? (STATUS[talent.status] ?? STATUS.pending) : null;
   const displayName = isNew
     ? "โปรไฟล์ใหม่"
@@ -202,8 +214,8 @@ export default async function ApplyEditPage({
           </div>
         )}
 
-        {/* คนเก่าที่ยังไม่เคยถูกถามเรื่องขึ้นหน้าเว็บ (step 3 มีข้อนี้อยู่แล้ว) */}
-        {talent && talent.public_consent == null && step !== 3 && (
+        {/* คนเก่าที่ยังไม่เคยถูกถามเรื่องขึ้นหน้าเว็บ (ทุกขั้น — ข้อยินยอมใน step 3 ไม่มีตัวเลือกแยก) */}
+        {talent && talent.public_consent == null && (
           <WebConsentDialog talentId={talent.id} name={displayName} />
         )}
 
@@ -277,7 +289,7 @@ export default async function ApplyEditPage({
             variant={variant}
             compcardPath={compcardPath}
             singlePhotoPath={singlePath}
-            publicConsent={talent!.public_consent === true}
+            webDeclined={webDeclined}
           />
         )}
       </main>

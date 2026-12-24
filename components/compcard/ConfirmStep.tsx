@@ -9,7 +9,7 @@ import {
   type CompcardTalent,
 } from "@/components/compcard/CompcardGenerator";
 import { calculateAge } from "@/lib/age";
-import { CONSENT_TEXT, needsGuardian } from "@/lib/consent";
+import { applyConsentText, needsGuardian } from "@/lib/consent";
 
 // Step 3 ของการสมัคร: สรุปข้อมูล → ติ๊กยินยอม (ฉบับแก้มแดง) → ยืนยันส่ง →
 // สร้าง/บันทึก Comp Card ได้เลย
@@ -24,7 +24,7 @@ export function ConfirmStep({
   variant = "compcard",
   compcardPath,
   singlePhotoPath,
-  publicConsent = false,
+  webDeclined = false,
 }: {
   talent: CompcardTalent & { phone?: string | null };
   slots: Record<string, string>;
@@ -38,25 +38,24 @@ export function ConfirmStep({
   variant?: "compcard" | "legacy" | "influencer" | "awaiting";
   compcardPath?: string | null;
   singlePhotoPath?: string | null;
-  // เคยยินยอมให้ขึ้นหน้าเว็บไว้แล้ว (มีบันทึก) → ติ๊กไว้ให้ตอนกลับมาแก้
-  publicConsent?: boolean;
+  // เคยตอบว่าไม่ให้ขึ้นหน้าเว็บ → ข้อความไม่พูดถึงเว็บ และคงซ่อนไว้
+  webDeclined?: boolean;
 }) {
-  const [dataUse, setDataUse] = useState(false);
-  const [publicWeb, setPublicWeb] = useState(publicConsent);
-  const [guardian, setGuardian] = useState(false);
-  const [c2, setC2] = useState(false);
-  const [c3, setC3] = useState(false);
+  const [agree, setAgree] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [saving, startSaving] = useTransition();
   const [saveError, setSaveError] = useState<string | null>(null);
   const guardianNeeded = needsGuardian(talent.dob);
-  const allChecked = dataUse && c2 && c3 && (!guardianNeeded || guardian);
 
   function submit() {
     setSaveError(null);
     startSaving(async () => {
       try {
-        const res = await saveApplyConsent(talent.id, { dataUse, publicWeb, guardian });
+        const res = await saveApplyConsent(talent.id, {
+          dataUse: agree,
+          publicWeb: agree && !webDeclined,
+          guardian: agree && guardianNeeded,
+        });
         if (res.ok) setConfirmed(true);
         else setSaveError(res.error);
       } catch {
@@ -87,23 +86,6 @@ export function ConfirmStep({
     if (expertise.length > 0) rows.push(["ความเชี่ยวชาญ", expertise.join(", ")]);
     if (topSocialText) rows.push(["ช่องทางเด่น", topSocialText]);
   }
-
-  // ข้อยินยอมข้อ 2 ปรับตามชนิดการสมัคร
-  const c2Text =
-    variant === "legacy"
-      ? {
-          en: "I confirm that the comp card I uploaded is one previously made by GAMDANG AGENCY, and I consent to the company using it and publishing it in its talent database, only to present work under GAMDANG AGENCY.",
-          th: "ข้าพเจ้ายืนยันว่าคอมการ์ดที่อัพโหลดเป็นคอมการ์ดของแก้มแดง (GAMDANG AGENCY) ที่จัดทำไว้เดิม และยินยอมให้บริษัทนำไปใช้และเผยแพร่ในฐานข้อมูลนักแสดง เพื่อการนำเสนองานภายใต้เครือแก้มแดงเท่านั้น",
-        }
-      : variant === "influencer"
-        ? {
-            en: "I consent to the company using my photos and information and publishing them in its talent database, only to present work under GAMDANG AGENCY.",
-            th: "ข้าพเจ้ายินยอมให้บริษัทนำรูปถ่ายและข้อมูลไปใช้และเผยแพร่ในฐานข้อมูลนักแสดง เพื่อการนำเสนองานภายใต้เครือแก้มแดง (GAMDANG AGENCY) เท่านั้น",
-          }
-        : {
-            en: "I consent to the company using my photos to make a comp card with GAMDANG's system and publishing it in the company's talent database. Comp cards made by the system may be used only to present work under GAMDANG AGENCY.",
-            th: "ข้าพเจ้ายินยอมให้บริษัทนำรูปถ่ายไปจัดทำ Comp Card โดยระบบของแก้มแดง และเผยแพร่ในฐานข้อมูลนักแสดงของบริษัท ทั้งนี้ Comp Card ที่ระบบสร้างขึ้นจะใช้เพื่อการนำเสนองานภายใต้เครือแก้มแดง (GAMDANG AGENCY) เท่านั้น",
-          };
 
   if (confirmed) {
     return (
@@ -223,36 +205,18 @@ export function ConfirmStep({
           ข้อยินยอม (Consent)
         </p>
         <ConsentCheckbox
-          text={CONSENT_TEXT.dataUse}
-          checked={dataUse}
-          onChange={(e) => setDataUse(e.target.checked)}
+          text={applyConsentText({ guardian: guardianNeeded, web: !webDeclined })}
+          checked={agree}
+          onChange={(e) => setAgree(e.target.checked)}
         />
-        <ConsentCheckbox
-          text={c2Text}
-          checked={c2}
-          onChange={(e) => setC2(e.target.checked)}
-        />
-        <ConsentCheckbox
-          text={{
-            th: "ข้าพเจ้าขอรับรองว่าข้อมูลทั้งหมดเป็นความจริง รูปถ่ายเป็นรูปจริงล่าสุดของผู้สมัคร (มิใช่ภาพที่สร้างหรือดัดแปลงด้วย AI) และรับทราบว่าการลงทะเบียนนี้เป็นเพียงการเข้าร่วมฐานข้อมูลนักแสดง มิใช่สัญญาจ้างงานแต่อย่างใด",
-            en: "I certify that all the information is true and that the photos are real, recent photos of the applicant (not created or altered with AI). I understand that registering only adds me to the talent database and is not an employment contract.",
-          }}
-          checked={c3}
-          onChange={(e) => setC3(e.target.checked)}
-        />
-        {guardianNeeded && (
-          <ConsentCheckbox
-            text={CONSENT_TEXT.guardian}
-            checked={guardian}
-            onChange={(e) => setGuardian(e.target.checked)}
-          />
+        {webDeclined && (
+          <p className="px-1 text-xs leading-5 text-neutral-500">
+            โปรไฟล์นี้เลือกไม่แสดงบนหน้าเว็บไว้ ถ้าต้องการให้แสดง แจ้งทีมงานได้เลยค่ะ
+            <span className="block text-neutral-400">
+              This profile is set to stay off the website. Contact us to change it.
+            </span>
+          </p>
         )}
-        <ConsentCheckbox
-          optional
-          text={CONSENT_TEXT.publicWeb}
-          checked={publicWeb}
-          onChange={(e) => setPublicWeb(e.target.checked)}
-        />
       </div>
 
       <div className="flex gap-3">
@@ -264,16 +228,16 @@ export function ConfirmStep({
         </Link>
         <button
           type="button"
-          disabled={!allChecked || saving}
+          disabled={!agree || saving}
           onClick={submit}
           className="flex-1 rounded-full bg-gradient-to-r from-[#1D4ED8] to-[#B82233] py-3 text-sm font-bold text-white shadow-md transition hover:opacity-95 disabled:opacity-40"
         >
           {saving ? "กำลังบันทึก... (Saving)" : "ยืนยันและส่งข้อมูล (Submit) ✦"}
         </button>
       </div>
-      {!allChecked && (
+      {!agree && (
         <p className="text-center text-xs text-neutral-400">
-          ติ๊กข้อที่มี * ให้ครบ เพื่อส่งข้อมูลค่ะ (Tick every item marked * to submit)
+          ติ๊กข้อยินยอมเพื่อส่งข้อมูลค่ะ (Tick the box to submit)
         </p>
       )}
       {saveError && (
