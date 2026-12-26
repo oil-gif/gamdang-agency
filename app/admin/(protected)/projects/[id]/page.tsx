@@ -50,7 +50,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { calculateAge } from "@/lib/age";
 import { createJobToken, createSubmitToken } from "@/lib/auth/talent-session";
 import { SocialIcon } from "@/components/SocialIcon";
-import { CATEGORIES, TIER_LABEL } from "@/lib/constants";
+import { CATEGORIES, ETHNICITIES, TIER_LABEL } from "@/lib/constants";
+import {
+  ageFits,
+  ageRangeTh,
+  bestRoleId,
+  criteriaSummary,
+  ethnicityTh,
+  parseRole,
+  talentEthnicities,
+} from "@/lib/role-criteria";
 import { SITE_URL } from "@/lib/site";
 import { formatFollowers, talentSocials, topSocial } from "@/lib/social";
 import { getPhotoProxyUrl } from "@/lib/storage";
@@ -165,6 +174,7 @@ export default async function ProjectDetailPage({
   const pgender = one(sp.pgender);
   const ptiers = many(sp.ptier);
   const pcats = many(sp.pcat);
+  const peths = many(sp.peth);
   const pminage = numOr(sp.pminage);
   const pmaxage = numOr(sp.pmaxage);
   const ppage = numOr(sp.ppage) ?? 1;
@@ -183,6 +193,7 @@ export default async function ProjectDetailPage({
             : undefined,
         tiers: ptiers,
         categories: pcats,
+        ethnicities: peths,
         minAge: pminage,
         maxAge: pmaxage,
         page: ppage,
@@ -191,6 +202,12 @@ export default async function ProjectDetailPage({
       getProjectApplications(id),
     ]);
   const candidates = picker.candidates;
+  // เงื่อนไขที่อ่านจากข้อความ Role — ใช้ในกล่องแนะนำ, เตือนอายุผู้สมัคร, เดา Role ในช่องค้นหา
+  const roleCriteria = roles.map((r) => ({
+    id: r.id as string,
+    title: r.title as string,
+    criteria: parseRole(r.title, r.description),
+  }));
 
   // ใครส่งใบสมัครงานนี้มาแล้วบ้าง — ช่องค้นหาตัดออกเฉพาะ "คนที่อยู่ในงานแล้ว"
   // คนที่เพิ่งสมัครเข้ามาจึงยังโผล่ในช่องค้นหาอยู่ · ถ้าเจ้าหน้าที่กด + เพิ่ม จาก
@@ -210,6 +227,7 @@ export default async function ProjectDetailPage({
     if (pgender) q.set("pgender", pgender);
     for (const t of ptiers) q.append("ptier", t);
     for (const c of pcats) q.append("pcat", c);
+    for (const e of peths) q.append("peth", e);
     if (pminage) q.set("pminage", String(pminage));
     if (pmaxage) q.set("pmaxage", String(pmaxage));
     if (page > 1) q.set("ppage", String(page));
@@ -229,7 +247,7 @@ export default async function ProjectDetailPage({
   const tpage = numOr(sp.tpage) ?? 1;
   const pickerActive =
     openParam === "picker" ||
-    Boolean(pq || prole || pgender || ptiers.length || pcats.length || pminage || pmaxage) ||
+    Boolean(pq || prole || pgender || ptiers.length || pcats.length || peths.length || pminage || pmaxage) ||
     ppage > 1;
   // ลูกค้าเปิดลิงก์ในระบบไปแล้วกี่ครั้ง — ใช้เป็นสัญญาณช่วยเตือนตอนที่ยังไม่ได้
   // บันทึกสถานะ "ส่งแล้ว" ด้วยมือ
@@ -508,6 +526,43 @@ export default async function ProjectDetailPage({
       </section>
       </CollapsibleSection>
 
+      {/* ===== แนะนำ Talent ตาม Role ===== */}
+      {roles.length > 0 && (
+        <section className="max-w-3xl space-y-3 rounded-xl border border-[#1D4ED8]/30 bg-[#1D4ED8]/5 p-4">
+          <div>
+            <h2 className="font-semibold text-[#1D4ED8]">แนะนำ Talent ให้แต่ละ Role</h2>
+            <p className="text-sm text-neutral-600">
+              กด Role แล้วระบบหาคนที่ตรงให้ เลือกหลายคนเพิ่มทีเดียวได้
+            </p>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {roleCriteria.map((r) => {
+              const inRole = projectTalents.filter(
+                (pt) => (pt as { role_id?: string | null }).role_id === r.id,
+              ).length;
+              return (
+                <Link
+                  key={r.id}
+                  href={`/admin/projects/${id}/suggest?role=${r.id}`}
+                  className="flex items-center gap-3 rounded-lg border border-neutral-200 bg-white px-3 py-2 hover:border-[#1D4ED8]"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-neutral-800">
+                      {r.title}
+                    </span>
+                    <span className="block truncate text-xs text-neutral-500">
+                      {criteriaSummary(r.criteria) ?? "เลือกเงื่อนไขเอง"}
+                      {` · ในงานแล้ว ${inRole} คน`}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-sm font-semibold text-[#1D4ED8]">หาคน</span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* ===== ผู้สมัครเข้าร่วม (จากหน้าประกาศ) ===== */}
       {/* กางเองเมื่อมีใบสมัครรอตรวจ — งานที่ต้องรีบดู */}
       <CollapsibleSection
@@ -539,6 +594,10 @@ export default async function ProjectDetailPage({
             const t = a.talent as any;
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const role = a.role as any;
+            const roleAges =
+              roleCriteria.find((r) => r.id === (a as { role_id?: string | null }).role_id)
+                ?.criteria.ages ?? [];
+            const wrongAge = a.status === "pending" && ageFits(t?.dob, roleAges) === false;
             return (
               <div
                 key={a.id}
@@ -567,6 +626,11 @@ export default async function ProjectDetailPage({
                     {t?.phone ? ` · ${t.phone}` : ""}
                     {role?.title ? ` · สมัคร: ${role.title}` : ""}
                   </p>
+                  {wrongAge && (
+                    <p className="mt-0.5 text-xs font-medium text-amber-700">
+                      อายุไม่ตรง Role นี้ ({roleAges.map(ageRangeTh).join(" หรือ ")})
+                    </p>
+                  )}
                 </div>
                 {a.status === "pending" ? (
                   <>
@@ -1241,6 +1305,29 @@ export default async function ProjectDetailPage({
             </div>
           </div>
 
+          <div>
+            <p className="mb-1 text-xs font-medium text-neutral-500">
+              เชื้อชาติ (คนที่ไม่ได้กรอก ระบบดูจากสัญชาติให้)
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {ETHNICITIES.map((e) => (
+                <label
+                  key={e.value}
+                  className="flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition has-[:checked]:border-[#1D4ED8] has-[:checked]:bg-[#1D4ED8]/5"
+                >
+                  <input
+                    type="checkbox"
+                    name="peth"
+                    value={e.value}
+                    defaultChecked={peths.includes(e.value)}
+                    className="size-3.5"
+                  />
+                  {ethnicityTh(e.value)}
+                </label>
+              ))}
+            </div>
+          </div>
+
           <div className="flex flex-wrap gap-x-6 gap-y-2">
             <div>
               <p className="mb-1 text-xs font-medium text-neutral-500">Tier</p>
@@ -1368,6 +1455,9 @@ export default async function ProjectDetailPage({
                   )}
                   <p className="text-xs text-neutral-500">
                     {t.dob ? `${calculateAge(t.dob)} ปี` : ""}
+                    {talentEthnicities(t.ethnicities, t.nationality)
+                      .map((e) => ` · ${ethnicityTh(e)}`)
+                      .join("")}
                     {t.is_model ? " · Model" : ""}
                     {t.is_influencer
                       ? ` · ${TIER_LABEL[t.tier] ?? t.tier}${top ? ` · ${formatFollowers(top.followers)} on ${top.label}` : ""}`
@@ -1398,7 +1488,8 @@ export default async function ProjectDetailPage({
                   {roles.length > 0 && (
                     <select
                       name="role_id"
-                      defaultValue={roles[0].id}
+                      // เดา Role จากอายุ/เพศ/เชื้อชาติ — เดิมเป็น Role แรกเสมอ เผลอใส่ผิดง่าย
+                      defaultValue={bestRoleId(t, roleCriteria) ?? roles[0].id}
                       className="h-8 min-w-0 flex-1 rounded-md border border-neutral-300 bg-white px-2 text-xs text-neutral-700"
                       aria-label="เลือก Role"
                     >

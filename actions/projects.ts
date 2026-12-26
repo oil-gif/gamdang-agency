@@ -8,6 +8,9 @@ import { SITE_URL } from "@/lib/site";
 import { isMissingColumn } from "@/lib/db-errors";
 import { supabase } from "@/lib/supabase/server";
 import { verifyDangerCode } from "@/lib/danger";
+import { talentEthnicities } from "@/lib/role-criteria";
+import { addTalentsToRole } from "@/lib/suggest";
+import { isAdminAuthed } from "@/lib/supabase/auth-server";
 
 export async function getProjects() {
   const { data, error } = await supabase
@@ -187,12 +190,16 @@ export type PickerFilters = {
   gender?: "male" | "female" | "other";
   tiers?: string[];
   categories?: string[];
+  ethnicities?: string[];
   minAge?: number;
   maxAge?: number;
   page?: number;
 };
 
 const PICKER_PAGE_SIZE = 12;
+// แถวจาก talents (*) — โปรเจกต์ไม่ได้ generate type ของฐานข้อมูล
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type PickerTalent = any;
 
 export async function getPickerTalents(
   projectId: string,
@@ -206,43 +213,73 @@ export async function getPickerTalents(
 
   // "draft" = ใบร่างที่อัพจากคอมการ์ด ข้อมูลยังไม่ครบ แต่ต้องเสนอลูกค้าได้
   // (พี่เจ้าของเลือกไว้ 2026-09-08 ว่าให้โผล่ในช่องนี้ด้วย) · ในการ์ดมีป้ายกำกับ
-  let query = supabase
-    .from("talents")
-    .select("*", { count: "exact" })
-    .in("status", ["active", "draft"])
-    .order("created_at", { ascending: false });
+  const search = (columns: string) => {
+    let query = supabase
+      .from("talents")
+      .select(columns, { count: "exact" })
+      .in("status", ["active", "draft"])
+      .order("created_at", { ascending: false })
+      .order("id"); // กันแถวซ้ำ/หายตอนแบ่งหน้า เมื่อ created_at เท่ากัน
 
-  // ตัดคนที่อยู่ในโปรเจกต์แล้วออกในระดับ query (เพื่อให้ paginate + นับถูก)
-  if (excludeIds.length > 0) {
-    query = query.not("id", "in", `(${excludeIds.join(",")})`);
-  }
-  if (f.q) {
-    const term = f.q.replace(/[%,]/g, "");
-    query = query.or(
-      `nickname_th.ilike.%${term}%,nickname_en.ilike.%${term}%,code.ilike.%${term}%`,
-    );
-  }
-  if (f.role === "model") query = query.eq("is_model", true);
-  if (f.role === "influencer") query = query.eq("is_influencer", true);
-  if (f.gender) query = query.eq("gender", f.gender);
-  if (f.tiers && f.tiers.length > 0) query = query.in("tier", f.tiers);
-  if (f.categories && f.categories.length > 0)
-    query = query.overlaps("categories", f.categories);
-  if (f.minAge) query = query.lte("dob", yearsAgo(f.minAge));
-  if (f.maxAge) query = query.gte("dob", yearsAgo(f.maxAge + 1));
+    // ตัดคนที่อยู่ในโปรเจกต์แล้วออกในระดับ query (เพื่อให้ paginate + นับถูก)
+    if (excludeIds.length > 0) {
+      query = query.not("id", "in", `(${excludeIds.join(",")})`);
+    }
+    if (f.q) {
+      const term = f.q.replace(/[%,]/g, "");
+      query = query.or(
+        `nickname_th.ilike.%${term}%,nickname_en.ilike.%${term}%,code.ilike.%${term}%`,
+      );
+    }
+    if (f.role === "model") query = query.eq("is_model", true);
+    if (f.role === "influencer") query = query.eq("is_influencer", true);
+    if (f.gender) query = query.eq("gender", f.gender);
+    if (f.tiers && f.tiers.length > 0) query = query.in("tier", f.tiers);
+    if (f.categories && f.categories.length > 0)
+      query = query.overlaps("categories", f.categories);
+    if (f.minAge) query = query.lte("dob", yearsAgo(f.minAge));
+    if (f.maxAge) query = query.gte("dob", yearsAgo(f.maxAge + 1));
+    return query;
+  };
 
   const page = Math.max(f.page ?? 1, 1);
   const from = (page - 1) * PICKER_PAGE_SIZE;
-  const {
-    data: talents,
-    count,
-    error,
-  } = await query.range(from, from + PICKER_PAGE_SIZE - 1);
-  if (error) throw new Error(error.message);
+  let talents: PickerTalent[];
+  let total: number;
+  if (f.ethnicities && f.ethnicities.length > 0) {
+    // เชื้อชาติเดาจากสัญชาติด้วย (30% ไม่ได้กรอกเชื้อชาติ) ซึ่ง SQL ทำไม่ได้
+    // → ดึงเฉพาะคอลัมน์ที่ใช้กรองมาทั้งหมด แล้วค่อยดึงข้อมูลเต็มเฉพาะหน้าที่โชว์
+    const want = new Set(f.ethnicities);
+    const ids: string[] = [];
+    for (let at = 0; ; at += 1000) {
+      const { data, error } = await search("id, ethnicities, nationality").range(at, at + 999);
+      if (error) throw new Error(error.message);
+      const rows = data as unknown as {
+        id: string;
+        ethnicities: string[] | null;
+        nationality: string | null;
+      }[];
+      for (const r of rows)
+        if (talentEthnicities(r.ethnicities, r.nationality).some((e) => want.has(e)))
+          ids.push(r.id);
+      if (rows.length < 1000) break;
+    }
+    total = ids.length;
+    const pageIds = ids.slice(from, from + PICKER_PAGE_SIZE);
+    const { data, error } = await supabase.from("talents").select("*").in("id", pageIds);
+    if (error) throw new Error(error.message);
+    talents = (data as PickerTalent[]).sort(
+      (a, b) => pageIds.indexOf(a.id) - pageIds.indexOf(b.id),
+    );
+  } else {
+    const { data, count, error } = await search("*").range(from, from + PICKER_PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    talents = data as unknown as PickerTalent[];
+    total = count ?? 0;
+  }
 
-  const total = count ?? 0;
   const totalPages = Math.max(Math.ceil(total / PICKER_PAGE_SIZE), 1);
-  if (!talents || talents.length === 0) {
+  if (talents.length === 0) {
     return { candidates: [], total, page, totalPages };
   }
 
@@ -598,6 +635,30 @@ export async function addTalentToProject(formData: FormData) {
   // Ignore duplicate (talent already in project) — unique constraint.
   if (error && !error.message.includes("duplicate")) throw new Error(error.message);
   revalidatePath(`/admin/projects/${projectId}`);
+}
+
+// เพิ่มหลายคนที่ติ๊กไว้ในหน้า "แนะนำ Talent" เข้า Role ทีเดียว
+export async function addSuggestedTalents(
+  projectId: string,
+  roleId: string | null,
+  query: string,
+  formData: FormData,
+) {
+  if (!(await isAdminAuthed())) redirect("/admin/login");
+  const q = new URLSearchParams(query);
+  try {
+    const added = await addTalentsToRole(
+      projectId,
+      roleId,
+      formData.getAll("talent_id").map(String),
+    );
+    q.set("added", String(added));
+    q.set("t", String(Date.now()));
+  } catch (e) {
+    q.set("error", `เพิ่มไม่สำเร็จ: ${e instanceof Error ? e.message : "ลองใหม่อีกครั้งค่ะ"}`);
+  }
+  revalidatePath(`/admin/projects/${projectId}`);
+  redirect(`/admin/projects/${projectId}/suggest?${q}`);
 }
 
 // "เพิ่มด่วนจากคอมการ์ด" — บันทึกชื่อของใบร่างที่เพิ่งอัพ แล้วยัดเข้าโปรเจกต์รวดเดียว
