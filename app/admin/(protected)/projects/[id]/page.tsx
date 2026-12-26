@@ -1153,7 +1153,7 @@ export default async function ProjectDetailPage({
         id="quickadd"
         icon="⚡"
         title="เพิ่มด่วนจากคอมการ์ด"
-        badge="มีแค่รูป + ชื่อ ก็เสนอลูกค้าได้"
+        badge="มีรูป + ชื่อ + ส่วนสูง ก็เสนอลูกค้าได้"
         hint="ใช้ตอนมีแต่คอมการ์ด"
         defaultOpen={openParam === "quickadd"}
       >

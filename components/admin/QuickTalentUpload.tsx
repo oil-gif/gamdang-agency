@@ -24,8 +24,9 @@ type Draft = {
 // ไปเสนอลูกค้าไม่ได้ เพราะต้องกรอกฟอร์มเต็มทีละคน (พี่เจ้าของแจ้ง 2026-09-08)
 //
 // ที่นี่: เลือกรูปทีเดียวหลายใบ → ระบบสร้าง "ใบร่าง" ให้ทันทีใบละคน พร้อมรูป
-// → แอดมินพิมพ์แค่ชื่อ (บังคับ) เลือก Role แล้วกดบันทึกเข้าโปรเจกต์รวดเดียว
-// อายุ/สูง/หนัก/เพศ มีก็ใส่ ไม่มีก็ปล่อยว่าง
+// → แอดมินพิมพ์ชื่อ + ส่วนสูง (บังคับ) แล้วกดบันทึกเข้าโปรเจกต์รวดเดียว
+// อายุ/น้ำหนัก/เพศ มีก็ใส่ ไม่มีก็ปล่อยว่าง — คอมการ์ดผู้ใหญ่บางคนไม่ใส่อายุ
+// (พี่เจ้าของกำหนด 2026-12-26)
 export function QuickTalentUpload({
   projectId,
   roles,
@@ -93,7 +94,7 @@ export function QuickTalentUpload({
           เลือกคอมการ์ดได้ทีละหลายรูป
         </p>
         <p className="mt-0.5 text-xs text-neutral-500">
-          ระบบจะสร้างใบร่างให้รูปละ 1 คน · กรอกแค่ <b>ชื่อ</b> ก็เข้าโปรเจกต์ได้เลย
+          ระบบจะสร้างใบร่างให้รูปละ 1 คน · กรอก <b>ชื่อ</b> กับ <b>ส่วนสูง</b> ก็เข้าโปรเจกต์ได้เลย
         </p>
         <input
           ref={fileRef}
@@ -117,16 +118,13 @@ export function QuickTalentUpload({
       {drafts.length > 0 && (
         <form action={saveAction} className="space-y-3">
           <p className="text-sm font-semibold text-neutral-700">
-            อัพแล้ว {drafts.length} คน — กรอกชื่อแล้วกดบันทึก
+            อัพแล้ว {drafts.length} คน — กรอกชื่อกับส่วนสูงแล้วกดบันทึก
           </p>
           {drafts.map((d) => (
             <DraftRow key={d.id} d={d} roles={roles} onDiscard={() => discard(d.id)} />
           ))}
           <div className="flex flex-wrap items-center gap-3">
             <SaveButton count={drafts.length} uploading={busy > 0} />
-            <span className="text-xs text-neutral-400">
-              คนที่ไม่ใส่ชื่อจะถูกข้ามไว้ก่อน (ใบร่างยังอยู่ในรายการ Talent)
-            </span>
           </div>
         </form>
       )}
@@ -225,7 +223,7 @@ function DraftRow({
             <option value="other">อื่นๆ</option>
           </select>
         </Field>
-        <Field label="อายุ (ปี)">
+        <Field label="อายุ (ปี)" note="ไม่บังคับ">
           <input
             name="qt_age"
             type="number"
@@ -236,8 +234,15 @@ function DraftRow({
             className={FIELD}
           />
         </Field>
-        <Field label="ส่วนสูง (ซม.)">
-          <input name="qt_height" type="number" min={30} max={230} className={FIELD} />
+        <Field label="ส่วนสูง (ซม.) *">
+          <input
+            name="qt_height"
+            type="number"
+            required
+            min={30}
+            max={230}
+            className={FIELD}
+          />
         </Field>
         <Field label="น้ำหนัก (กก.)" note="ไม่บังคับ">
           <input name="qt_weight" type="number" min={5} max={200} className={FIELD} />
