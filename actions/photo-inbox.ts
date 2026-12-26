@@ -3,6 +3,7 @@
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { refreshPublicRoster } from "@/lib/public-roster-cache";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { supabase } from "@/lib/supabase/server";
 
 export async function getInboxPhotos() {
@@ -16,12 +17,19 @@ export async function getInboxPhotos() {
 
 // รายชื่อ talent ทั้งหมดสำหรับ dropdown มอบหมายรูป
 export async function getAssignableTalents() {
-  const { data, error } = await supabase
-    .from("talents")
-    .select("id, code, nickname_th, nickname_en")
-    .order("code", { ascending: true });
-  if (error) throw new Error(error.message);
-  return data;
+  return fetchAll<{
+    id: string;
+    code: string;
+    nickname_th: string | null;
+    nickname_en: string | null;
+  }>((from, to) =>
+    supabase
+      .from("talents")
+      .select("id, code, nickname_th, nickname_en")
+      .order("code", { ascending: true })
+      .order("id")
+      .range(from, to),
+  );
 }
 
 // มอบหมายรูปจาก inbox ให้ talent: ย้ายไฟล์จาก _unassigned/ ไปโฟลเดอร์จริง

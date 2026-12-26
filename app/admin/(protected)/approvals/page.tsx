@@ -4,11 +4,11 @@ import {
   getPendingTalents,
   rejectTalent,
 } from "@/actions/talents";
+import { TalentThumb } from "@/components/admin/TalentThumb";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { calculateAge } from "@/lib/age";
 import { TIER_LABEL } from "@/lib/constants";
-import { getPhotoProxyUrl } from "@/lib/storage";
 
 function socialSummary(t: {
   ig_followers: number;
@@ -58,20 +58,11 @@ export default async function ApprovalsPage() {
                 key={t.id}
                 className="flex gap-4 rounded-xl border bg-white p-4 shadow-sm"
               >
-                <div className="size-28 shrink-0 overflow-hidden rounded-lg border bg-neutral-100">
-                  {t.compcard_path ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={getPhotoProxyUrl(t.compcard_path)}
-                      alt=""
-                      className="size-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex size-full items-center justify-center text-xs text-neutral-400">
-                      ไม่มีรูป
-                    </div>
-                  )}
-                </div>
+                <TalentThumb
+                  path={t.compcard_path}
+                  name={t.nickname_en || t.nickname_th}
+                  className="w-32 sm:w-44"
+                />
 
                 <div className="flex min-w-0 flex-1 flex-col">
                   <div className="flex items-center gap-2">

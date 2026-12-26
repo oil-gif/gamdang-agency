@@ -15,6 +15,11 @@ function toDate(v: Input): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/** วันนี้ตามเวลาไทย รูปแบบ YYYY-MM-DD — ไว้เทียบกับคอลัมน์ชนิด date */
+export function todayTH() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: TH_TZ });
+}
+
 /** วันที่แบบไทย เช่น "1 ส.ค. 2569" (locale th-TH ใช้ปี พ.ศ.) */
 export function formatThaiDate(v: Input, opts?: Intl.DateTimeFormatOptions) {
   const d = toDate(v);

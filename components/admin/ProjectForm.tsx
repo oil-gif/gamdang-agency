@@ -214,7 +214,8 @@ export function ProjectForm({
                 name="casting_closed"
                 defaultChecked={project?.casting_closed ?? false}
               />
-              ปิดรับสมัครแล้ว (ขึ้นป้าย &quot;CASTING CLOSED&quot; — ยังโชว์อยู่แต่กดสมัครไม่ได้)
+              ปิดรับสมัครแล้ว (ขึ้นป้าย &quot;CASTING CLOSED&quot; — ยังโชว์อยู่แต่กดสมัครไม่ได้
+              · เลยวันถ่ายแล้วระบบปิดให้เอง)
             </label>
             <p className="text-xs text-neutral-400">
               รายละเอียดที่โชว์บนประกาศ = ช่อง &quot;รายละเอียดงาน&quot; ด้านบน · role

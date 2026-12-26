@@ -4,9 +4,9 @@ import { Pagination } from "@/components/Pagination";
 import {
   addProjectRole,
   addTalentToProject,
-  approveApplication,
   discardQuickTalent,
   clearSentToClient,
+  decideApplications,
   deleteProject,
   deleteProjectRole,
   getPickerTalents,
@@ -15,8 +15,6 @@ import {
   getProjectRoles,
   getProjectTalents,
   markSentToClient,
-  rejectApplication,
-  unrejectApplication,
   removeTalentFromProject,
   reorderProjectTalents,
   saveQuickTalents,
@@ -35,6 +33,7 @@ import {
 } from "@/actions/project-links";
 import { notifyTalentViaLine, sendJobConfirmed } from "@/actions/job-notify";
 import { requestSubmissionViaLine } from "@/actions/submission";
+import { ApplicationList } from "@/components/admin/ApplicationList";
 import { CopyButton } from "@/components/admin/CopyButton";
 import {
   SubmittedPosts,
@@ -52,23 +51,22 @@ import { createJobToken, createSubmitToken } from "@/lib/auth/talent-session";
 import { SocialIcon } from "@/components/SocialIcon";
 import { CATEGORIES, ETHNICITIES, TIER_LABEL } from "@/lib/constants";
 import {
-  ageFits,
-  ageRangeTh,
   bestRoleId,
   criteriaSummary,
   ethnicityTh,
   parseRole,
+  roleFit,
   talentEthnicities,
 } from "@/lib/role-criteria";
 import { SITE_URL } from "@/lib/site";
 import { formatFollowers, talentSocials, topSocial } from "@/lib/social";
-import { getPhotoProxyUrl } from "@/lib/storage";
-import { formatEnDate, formatThaiDate, formatThaiDateTime } from "@/lib/datetime";
+import { formatEnDate, formatThaiDate, formatThaiDateTime, todayTH } from "@/lib/datetime";
 import { DangerConfirmButton } from "@/components/admin/DangerConfirmButton";
 import { TalentExtraInfo } from "@/components/admin/TalentExtraInfo";
 import { CollapsibleSection } from "@/components/admin/CollapsibleSection";
 import { DragOrderList } from "@/components/admin/DragOrderList";
 import { QuickTalentUpload } from "@/components/admin/QuickTalentUpload";
+import { TalentThumb } from "@/components/admin/TalentThumb";
 import { parseExtraDetails } from "@/lib/extra-details";
 import { FALLBACK_PHRASE, hasDangerCode } from "@/lib/danger";
 import { LINE_FAIL_TEXT, type LineFailReason } from "@/lib/line-messaging";
@@ -236,6 +234,38 @@ export default async function ProjectDetailPage({
     return `/admin/projects/${id}${s ? `?${s}` : ""}#picker`;
   };
   const pendingApps = applications.filter((a) => a.status === "pending");
+  // งานที่จบ/เลยวันถ่ายแล้ว ไม่ต้องเตือนว่ามีคนรอตรวจ
+  const jobOver =
+    project.status === "completed" ||
+    project.status === "archived" ||
+    (!!project.shooting_date && project.shooting_date < todayTH());
+  const waiting = pendingApps.length > 0 && !jobOver;
+  const applicationItems = applications
+    .map((a) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const t = a.talent as any;
+      const role = a.role as { title?: string } | null;
+      const criteria = roleCriteria.find((r) => r.id === a.role_id)?.criteria;
+      const fit = criteria && t ? roleFit(t, criteria) : { hits: 0, wrong: [] };
+      return {
+        id: a.id as string,
+        status: a.status as string,
+        name: (t?.nickname_en || t?.nickname_th || "(ไม่มีชื่อ)") as string,
+        profileHref: `/admin/talents/${t?.id}?from=${encodeURIComponent(`/admin/projects/${id}?open=applications#applications`)}`,
+        meta: [
+          t?.code,
+          t?.dob ? `${calculateAge(t.dob)} ปี` : null,
+          t?.phone,
+          role?.title ? `สมัคร: ${role.title}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        photoPath: a.photo_path as string | null,
+        fits: fit.hits > 0 && fit.wrong.length === 0,
+        wrong: fit.wrong,
+      };
+    })
+    .sort((a, b) => Number(b.fits) - Number(a.fits) || a.wrong.length - b.wrong.length);
   // กล่องที่ถูกพับต้องกางเองเมื่อผู้ใช้ "ตั้งใจจะไปที่นั่น" ไม่งั้นกดลิงก์แล้ว
   // เจอกล่องปิด เหมือนปุ่มไม่ทำงาน · anchor (#picker) ส่งมาถึง server ไม่ได้
   // เลยต้องใช้ ?open=<ชื่อกล่อง> ควบคู่ไปด้วย
@@ -338,7 +368,7 @@ export default async function ProjectDetailPage({
             <Badge className="bg-[#1D4ED8] text-white">งาน Model</Badge>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button asChild variant="outline" size="sm">
             <Link href={`/admin/projects/${id}/print`}>🖨 สร้าง PDF</Link>
           </Button>
@@ -570,125 +600,39 @@ export default async function ProjectDetailPage({
         icon="📝"
         title="ผู้สมัครเข้าร่วม"
         badge={
-          pendingApps.length > 0
+          waiting
             ? `รอตรวจ ${pendingApps.length}`
             : applications.length
         }
-        hint={pendingApps.length > 0 ? "มีคนรอให้ตรวจ" : "ตรวจครบแล้ว"}
-        defaultOpen={pendingApps.length > 0 || openParam === "applications"}
+        hint={
+          waiting
+            ? "มีคนรอให้ตรวจ"
+            : pendingApps.length > 0
+              ? `งานจบแล้ว ไม่ได้ตรวจ ${pendingApps.length} คน`
+              : "ตรวจครบแล้ว"
+        }
+        defaultOpen={waiting || openParam === "applications"}
       >
       <section className="space-y-3">
         <div className="flex items-center gap-2">
           <h2 className="text-lg font-semibold text-[#1D4ED8]">
             ผู้สมัครเข้าร่วม (Applications)
           </h2>
-          {pendingApps.length > 0 && (
+          {waiting && (
             <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
               ⏳ รออนุมัติ {pendingApps.length}
             </span>
           )}
         </div>
-        <div className="space-y-2">
-          {applications.map((a) => {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const t = a.talent as any;
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const role = a.role as any;
-            const roleAges =
-              roleCriteria.find((r) => r.id === (a as { role_id?: string | null }).role_id)
-                ?.criteria.ages ?? [];
-            const wrongAge = a.status === "pending" && ageFits(t?.dob, roleAges) === false;
-            return (
-              <div
-                key={a.id}
-                className="flex items-center gap-3 rounded-xl border bg-white p-3 shadow-sm"
-              >
-                <div className="size-12 shrink-0 overflow-hidden rounded-full border bg-neutral-100">
-                  {a.photo_path ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={getPhotoProxyUrl(a.photo_path, 320)}
-                      alt=""
-                      className="size-full object-cover object-top"
-                    />
-                  ) : null}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <Link
-                    href={`/admin/talents/${t?.id}?from=${encodeURIComponent(`/admin/projects/${id}?open=applications#applications`)}`}
-                    className="font-medium text-neutral-800 hover:text-[#1D4ED8] hover:underline"
-                  >
-                    {t?.nickname_en || t?.nickname_th || "(ไม่มีชื่อ)"}
-                  </Link>
-                  <p className="text-xs text-neutral-400">
-                    {t?.code}
-                    {t?.dob ? ` · ${calculateAge(t.dob)} ปี` : ""}
-                    {t?.phone ? ` · ${t.phone}` : ""}
-                    {role?.title ? ` · สมัคร: ${role.title}` : ""}
-                  </p>
-                  {wrongAge && (
-                    <p className="mt-0.5 text-xs font-medium text-amber-700">
-                      อายุไม่ตรง Role นี้ ({roleAges.map(ageRangeTh).join(" หรือ ")})
-                    </p>
-                  )}
-                </div>
-                {a.status === "pending" ? (
-                  <>
-                    <form action={approveApplication}>
-                      <input type="hidden" name="id" value={a.id} />
-                      <input type="hidden" name="project_id" value={id} />
-                      <Button
-                        type="submit"
-                        size="sm"
-                        className="bg-emerald-600 text-white hover:bg-emerald-700"
-                      >
-                        ✓ รับเข้า Project
-                      </Button>
-                    </form>
-                    <form action={rejectApplication}>
-                      <input type="hidden" name="id" value={a.id} />
-                      <input type="hidden" name="project_id" value={id} />
-                      <Button type="submit" size="sm" variant="ghost">
-                        ปฏิเสธ
-                      </Button>
-                    </form>
-                  </>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        a.status === "approved"
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-rose-100 text-rose-700"
-                      }`}
-                    >
-                      {a.status === "approved" ? "รับแล้ว ✓" : "ปฏิเสธ"}
-                    </span>
-                    {/* กดปฏิเสธผิด — เอากลับมารอตรวจได้ */}
-                    {a.status === "rejected" && (
-                      <form action={unrejectApplication}>
-                        <input type="hidden" name="id" value={a.id} />
-                        <input type="hidden" name="project_id" value={id} />
-                        <button
-                          type="submit"
-                          title="กดผิด? คืนใบสมัครกลับเป็นรอตรวจ"
-                          className="rounded-full border border-neutral-300 px-2 py-0.5 text-[10px] font-medium text-neutral-500 transition hover:bg-neutral-100"
-                        >
-                          ↩︎ กดคืน
-                        </button>
-                      </form>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          {applications.length === 0 && (
-            <p className="rounded-lg border border-dashed bg-white p-6 text-center text-sm text-neutral-400">
-              ยังไม่มีคนสมัครเข้าร่วมงานนี้ — แชร์ลิงก์ประกาศให้คนกดสมัคร
-            </p>
-          )}
-        </div>
+        <ApplicationList
+          items={applicationItems}
+          action={decideApplications.bind(null, id)}
+        />
+        {applications.length === 0 && (
+          <p className="rounded-lg border border-dashed bg-white p-6 text-center text-sm text-neutral-400">
+            ยังไม่มีคนสมัครเข้าร่วมงานนี้ — แชร์ลิงก์ประกาศให้คนกดสมัคร
+          </p>
+        )}
       </section>
       </CollapsibleSection>
 
@@ -863,28 +807,16 @@ export default async function ProjectDetailPage({
               roleTitle: pt.role_title ?? null,
               node: (
               <div className="space-y-2.5 rounded-xl border bg-white p-3 shadow-sm">
-              <div className="flex items-center gap-3">
-                <div className="size-14 shrink-0 overflow-hidden rounded-full border bg-neutral-100">
-                  {(pt.card_type === "influcard"
-                    ? (pt.gallery_paths[0] ?? pt.compcard_path)
-                    : (pt.compcard_path ?? pt.gallery_paths[0])) ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={getPhotoProxyUrl(
-                        pt.card_type === "influcard"
-                          ? (pt.gallery_paths[0] ?? pt.compcard_path!)
-                          : (pt.compcard_path ?? pt.gallery_paths[0]!),
-                      )}
-                      alt=""
-                      className="size-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex size-full items-center justify-center text-[9px] text-neutral-400">
-                      ไม่มีรูป
-                    </div>
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
+                <TalentThumb
+                  path={
+                    pt.card_type === "influcard"
+                      ? (pt.gallery_paths[0] ?? pt.compcard_path)
+                      : (pt.compcard_path ?? pt.gallery_paths[0])
+                  }
+                  name={t.nickname_en || t.nickname_th}
+                />
+                <div className="min-w-0 flex-1 basis-40">
                   <div className="flex items-center gap-2">
                     <Link
                       href={`/admin/talents/${t.id}?from=${encodeURIComponent(`/admin/projects/${id}`)}`}
@@ -935,15 +867,16 @@ export default async function ProjectDetailPage({
                   )}
                 </div>
 
-                <CardTypeSwitch ptId={pt.id} projectId={id} current={pt.card_type} />
-
-                <form action={removeTalentFromProject}>
-                  <input type="hidden" name="id" value={pt.id} />
-                  <input type="hidden" name="project_id" value={id} />
-                  <Button type="submit" size="sm" variant="ghost">
-                    เอาออก
-                  </Button>
-                </form>
+                <div className="ml-auto flex shrink-0 items-center gap-2">
+                  <CardTypeSwitch ptId={pt.id} projectId={id} current={pt.card_type} />
+                  <form action={removeTalentFromProject}>
+                    <input type="hidden" name="id" value={pt.id} />
+                    <input type="hidden" name="project_id" value={id} />
+                    <Button type="submit" size="sm" variant="ghost">
+                      เอาออก
+                    </Button>
+                  </form>
+                </div>
               </div>
 
               {/* แถบแจ้งงาน + สถานะตอบรับ */}
@@ -1226,7 +1159,7 @@ export default async function ProjectDetailPage({
       >
         <QuickTalentUpload
           projectId={id}
-          roles={roles.map((r) => ({ id: r.id, title: r.title }))}
+          roles={roleCriteria}
           saveAction={saveQuickTalents.bind(null, id)}
           discardAction={discardQuickTalent}
         />
@@ -1401,20 +1334,11 @@ export default async function ProjectDetailPage({
               >
                 {/* ===== แถวบน: รูป + ชื่อ/รายละเอียด (กว้างเต็มการ์ด) ===== */}
                 <div className="flex gap-3">
-                <div className="size-16 shrink-0 overflow-hidden rounded-full border bg-neutral-100">
-                  {t.photo_path ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={getPhotoProxyUrl(t.photo_path)}
-                      alt=""
-                      className="size-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex size-full items-center justify-center text-[9px] text-neutral-400">
-                      ไม่มีรูป
-                    </div>
-                  )}
-                </div>
+                <TalentThumb
+                  path={t.photo_path}
+                  name={t.nickname_en ?? t.nickname_th}
+                  className="w-[108px]"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-1.5">
                     {/* กดชื่อ → เปิดโปรไฟล์ (มีปุ่มกลับมาโปรเจกต์นี้)

@@ -7,6 +7,7 @@ import {
   createTalentLinkToken,
   getTalentSession,
 } from "@/lib/auth/talent-session";
+import { isCastingClosed } from "@/lib/casting";
 import { verifyLineIdToken } from "@/lib/line-verify";
 import { supabase } from "@/lib/supabase/server";
 
@@ -61,10 +62,10 @@ export async function applyAsMembers(formData: FormData) {
 
   const { data: project } = await supabase
     .from("projects")
-    .select("name, is_published, casting_closed")
+    .select("name, is_published, casting_closed, shooting_date")
     .eq("id", projectId)
     .maybeSingle();
-  if (!project || !project.is_published || project.casting_closed) {
+  if (!project || !project.is_published || isCastingClosed(project)) {
     redirect(`/casting/${projectId}?error=${encodeURIComponent("งานนี้ปิดรับสมัครแล้ว")}`);
   }
 
@@ -154,10 +155,10 @@ export async function applyToCasting(formData: FormData) {
 
   const { data: project } = await supabase
     .from("projects")
-    .select("id, name, is_published, casting_closed")
+    .select("id, name, is_published, casting_closed, shooting_date")
     .eq("id", projectId)
     .maybeSingle();
-  if (!project || !project.is_published || project.casting_closed) {
+  if (!project || !project.is_published || isCastingClosed(project)) {
     redirect(`/casting/${projectId}?error=${encodeURIComponent("งานนี้ปิดรับสมัครแล้ว")}`);
   }
 

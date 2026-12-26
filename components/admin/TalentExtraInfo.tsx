@@ -83,14 +83,14 @@ export function TalentExtraInfo({
                   value={r.label}
                   onChange={(e) => update(i, { label: e.target.value })}
                   placeholder="หัวข้อ เช่น English Level"
-                  className="h-8 w-40 rounded-md border border-neutral-300 px-2 text-xs"
+                  className="h-8 w-24 rounded-md sm:w-40 border border-neutral-300 px-2 text-xs"
                 />
                 <input
                   name="d_value"
                   value={r.value}
                   onChange={(e) => update(i, { value: e.target.value })}
                   placeholder="คำตอบ เช่น Advanced"
-                  className="h-8 flex-1 rounded-md border border-neutral-300 px-2 text-xs"
+                  className="h-8 min-w-0 flex-1 rounded-md border border-neutral-300 px-2 text-xs"
                 />
                 <label
                   title="ติ๊กแล้วจะขึ้นในรายงานที่ส่งลูกค้า"

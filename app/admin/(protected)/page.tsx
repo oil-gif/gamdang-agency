@@ -16,11 +16,18 @@ import { getProjectCounts } from "@/actions/projects";
 import { getBookingPendingCount } from "@/actions/shoots";
 import { Button } from "@/components/ui/button";
 import { formatThaiDate } from "@/lib/datetime";
+import { TodoPanel } from "@/components/admin/TodoPanel";
 import { DangerConfirmButton } from "@/components/admin/DangerConfirmButton";
 import { FALLBACK_PHRASE, hasDangerCode } from "@/lib/danger";
 import { getLineQuotas, QUOTA_WARN_AT } from "@/lib/line-quota";
+import { getTodo } from "@/lib/todo";
 
-export default async function AdminDashboardPage() {
+export default async function AdminDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ closed?: string }>;
+}) {
+  const { closed } = await searchParams;
   const [
     talentCounts,
     pendingCount,
@@ -32,6 +39,7 @@ export default async function AdminDashboardPage() {
     duplicates,
     unlinked,
     lineQuotas,
+    todo,
   ] = await Promise.all([
     getTalentCounts(),
     getPendingCount(),
@@ -43,6 +51,7 @@ export default async function AdminDashboardPage() {
     getDuplicateCount(),
     getUnlinkedCount(),
     getLineQuotas(),
+    getTodo(),
   ]);
 
   const stats = [
@@ -171,6 +180,21 @@ export default async function AdminDashboardPage() {
           </p>
         </section>
       )}
+
+      {Number(closed) > 0 && (
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          ✓ ปิดงานแล้ว {Number(closed)} งาน เปิดกลับได้ที่ช่องสถานะในหน้าโปรเจกต์
+        </p>
+      )}
+
+      <TodoPanel
+        todo={todo}
+        counts={{
+          bookings: bookingPending,
+          approvals: pendingCount,
+          compcards: awaitingCompcards,
+        }}
+      />
 
       {/* สถิติรวม (count-only queries — เร็วแม้ข้อมูลหลักหมื่น) */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">

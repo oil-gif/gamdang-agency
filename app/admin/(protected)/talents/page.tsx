@@ -26,6 +26,7 @@ function parseFilters(params: RawParams): TalentFilters {
     rating: pick("rating") as TalentFilters["rating"],
     newDays: num("new_days"),
     line: pick("line") as TalentFilters["line"],
+    photo: pick("photo") as TalentFilters["photo"],
     role: pick("role") as TalentFilters["role"],
     gender: pick("gender"),
     status: pick("status"),

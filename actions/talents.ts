@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { supabase } from "@/lib/supabase/server";
 import { computeTierAndFollowers } from "@/lib/tier";
 import { CATEGORIES, ETHNICITIES, TALENTS_PAGE_SIZE } from "@/lib/constants";
@@ -30,6 +31,7 @@ export type TalentFilters = {
   rating?: "rated" | "unrated"; // ⭐ มีดาวแล้ว / ยังไม่ได้ให้ดาว
   newDays?: number; // สมัครเข้ามาใหม่ภายใน N วัน
   line?: "linked" | "unlinked"; // ผูก LINE แล้ว / ยังไม่ผูก
+  photo?: "none"; // ยังไม่มีรูปเลย
   role?: "model" | "influencer" | "ai";
   gender?: string;
   status?: string;
@@ -82,8 +84,15 @@ export async function getTalentsWithPhotos(
 ) {
   let query = supabase
     .from("talents")
-    .select("*", { count: "exact" })
+    .select(
+      // ต้องพ่วงตารางรูปเฉพาะตอนกรอง "ยังไม่มีรูป" (ระบุ FK เพราะมี 2 เส้นทาง)
+      (filters.photo === "none"
+        ? "*, any_photo:talent_photos!talent_photos_talent_id_fkey(id)"
+        : "*") as "*",
+      { count: "exact" },
+    )
     .order("created_at", { ascending: false });
+  if (filters.photo === "none") query = query.is("any_photo", null);
 
   if (filters.q) {
     const term = filters.q.replace(/[%,]/g, "");
@@ -705,22 +714,41 @@ export async function deleteTalent(formData: FormData) {
 
 // โปรไฟล์ที่น่าจะซ้ำกัน: ชื่อเล่น (ตัดช่องว่าง/พิมพ์เล็กใหญ่) + วันเกิด ตรงกัน
 // — ไม่ใช้ "เบอร์โทรซ้ำ" เป็นเกณฑ์ เพราะแม่ 1 คนสมัครให้ลูกหลายคนใช้เบอร์เดียวกัน
-export async function getDuplicateTalents() {
-  const { data: talents } = await supabase
-    .from("talents")
-    .select(
-      "id, code, nickname_en, nickname_th, dob, phone, status, line_user_id, created_at, rating, compcard_slots",
-    )
-    .order("created_at", { ascending: true });
-  if (!talents) return [];
+type DupRow = {
+  id: string;
+  code: string | null;
+  nickname_en: string | null;
+  nickname_th: string | null;
+  dob: string | null;
+  phone: string | null;
+  status: string;
+  line_user_id: string | null;
+  created_at: string;
+  rating: number;
+  compcard_slots: Record<string, string> | null;
+};
 
-  const key = (t: (typeof talents)[number]) => {
-    const n = (t.nickname_en || t.nickname_th || "").trim().toLowerCase();
-    return n && t.dob ? `${n}|${t.dob}` : null;
-  };
+const dupKey = (t: Pick<DupRow, "nickname_en" | "nickname_th" | "dob">) => {
+  const n = (t.nickname_en || t.nickname_th || "").trim().toLowerCase();
+  return n && t.dob ? `${n}|${t.dob}` : null;
+};
+
+export async function getDuplicateTalents() {
+  // อ่านทีละหน้า — เดิมดึงครั้งเดียวได้แค่ 1,000 คนแรก คนใหม่กว่านั้นไม่เคยถูกตรวจ
+  const talents = await fetchAll<DupRow>((from, to) =>
+    supabase
+      .from("talents")
+      .select(
+        "id, code, nickname_en, nickname_th, dob, phone, status, line_user_id, created_at, rating, compcard_slots",
+      )
+      .order("created_at", { ascending: true })
+      .order("id")
+      .range(from, to),
+  );
+
   const groups = new Map<string, typeof talents>();
   for (const t of talents) {
-    const k = key(t);
+    const k = dupKey(t);
     if (!k) continue;
     groups.set(k, [...(groups.get(k) ?? []), t]);
   }
@@ -757,9 +785,22 @@ export async function getDuplicateTalents() {
   }));
 }
 
+// นับอย่างเดียว (เมนูหลังบ้านเรียกทุกหน้า) — ไม่ต้องดึงรูป/งานมาด้วย
 export async function getDuplicateCount() {
-  const groups = await getDuplicateTalents();
-  return groups.length;
+  const rows = await fetchAll<DupRow>((from, to) =>
+    supabase
+      .from("talents")
+      .select("nickname_en, nickname_th, dob")
+      .not("dob", "is", null)
+      .order("id")
+      .range(from, to),
+  );
+  const seen = new Map<string, number>();
+  for (const t of rows) {
+    const k = dupKey(t);
+    if (k) seen.set(k, (seen.get(k) ?? 0) + 1);
+  }
+  return [...seen.values()].filter((n) => n > 1).length;
 }
 
 // จำนวนคนที่ยังไม่ผูก LINE (แอดมินต้องส่งลิงก์เชื่อมให้)

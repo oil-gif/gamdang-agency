@@ -3,6 +3,7 @@ import {
   clearAwaitingCompcard,
   getAwaitingCompcardTalents,
 } from "@/actions/talents";
+import { CompcardBulkUpload } from "@/components/admin/CompcardBulkUpload";
 import { Button } from "@/components/ui/button";
 import { calculateAge } from "@/lib/age";
 import { getPhotoProxyUrl } from "@/lib/storage";
@@ -25,10 +26,23 @@ export default async function CompcardQueuePage() {
           ⏳ รอคอมการ์ดจากแก้มแดง ({talents.length})
         </h1>
         <p className="mt-1 text-sm text-neutral-500">
-          คนที่จองถ่ายโปรไฟล์แล้วสมัครไว้ก่อน (ยังไม่มีคอมการ์ด) — เมื่อถ่าย/ตัดต่อเสร็จ
-          ให้กด <b>&quot;อัพคอมการ์ด&quot;</b> เข้าโปรไฟล์เขา แล้วระบบจะเอาออกจากคิวให้อัตโนมัติ
+          คนที่มาถ่ายแล้วแต่ยังไม่มีคอมการ์ด อัพเสร็จแล้วระบบเอาออกจากคิวให้เอง
         </p>
       </div>
+
+      {talents.length > ready.length && (
+        <CompcardBulkUpload
+          people={talents
+            .filter((t) => !t.has_compcard)
+            .map((t) => ({
+              id: t.id as string,
+              code: (t.code ?? "") as string,
+              name: (t.nickname_en || t.nickname_th || "(ไม่มีชื่อ)") as string,
+              nameTh: (t.nickname_th ?? null) as string | null,
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name))}
+        />
+      )}
 
       {ready.length > 0 && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">

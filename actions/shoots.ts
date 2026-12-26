@@ -13,6 +13,7 @@ import {
   pushLineMessage,
   type LineFailReason,
 } from "@/lib/line-messaging";
+import { queueForCompcard, unqueueForCompcard } from "@/lib/compcard-queue";
 import { supabase } from "@/lib/supabase/server";
 
 // ===== รอบถ่าย (shooting days) =====
@@ -867,11 +868,24 @@ export async function setBookingArrival(formData: FormData) {
   const id = String(formData.get("id"));
   const dayId = String(formData.get("day_id"));
   const arrived = formData.get("arrived") === "1";
+  const { data: before } = await supabase
+    .from("shoot_bookings")
+    .select("talent_id, arrived_at")
+    .eq("id", id)
+    .maybeSingle();
   const { error } = await supabase
     .from("shoot_bookings")
     .update({ arrived_at: arrived ? new Date().toISOString() : null })
     .eq("id", id);
   if (error) throw new Error(error.message);
+  // มาถ่ายแล้ว ยังไม่มีคอมการ์ด → เข้าคิว "รอคอมการ์ด" ให้เอง
+  if (before?.talent_id) {
+    if (arrived) await queueForCompcard(before.talent_id);
+    else if (before.arrived_at) {
+      await unqueueForCompcard(before.talent_id, before.arrived_at);
+    }
+    revalidatePath("/admin/compcards");
+  }
   revalidatePath(`/admin/shoots/${dayId}`);
 }
 
@@ -941,6 +955,7 @@ export async function createTalentFromBooking(formData: FormData) {
     .update({ talent_id: talent.id })
     .eq("booking_id", id);
   if (consentError) console.error("booking consent link failed:", consentError.message);
+  if (b.arrived_at) await queueForCompcard(talent.id);
 
   revalidatePath(`/admin/shoots/${dayId}`);
   revalidatePath("/admin/talents");

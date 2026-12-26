@@ -2,7 +2,7 @@ import Link from "next/link";
 import { setTalentRating } from "@/actions/talents";
 import { DeleteTalentButton } from "@/components/admin/DeleteTalentButton";
 import { SocialIcon } from "@/components/SocialIcon";
-import { getPhotoProxyUrl } from "@/lib/storage";
+import { TalentThumb } from "@/components/admin/TalentThumb";
 
 // การ์ด talent แบบ "บาร์ยาว" สำหรับ list หลังบ้าน — เห็นข้อมูลครบโดยไม่ต้อง
 // hover (ชื่อ อายุ เพศ สัดส่วน follower สูงสุด ไอคอน social และ Expertise)
@@ -53,7 +53,7 @@ export function TalentRowCard(props: TalentRowCardProps) {
   ].filter(Boolean);
 
   return (
-    <div className="group relative flex items-center gap-4 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-[#1D4ED8]/40 hover:shadow-md">
+    <div className="group relative flex flex-wrap items-center gap-x-4 gap-y-2 sm:flex-nowrap rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-[#1D4ED8]/40 hover:shadow-md">
       {/* คลิกที่ไหนบนการ์ดก็เข้าหน้าแก้ไข (overlay ลิงก์ ปุ่มลบอยู่ทับด้านบน) */}
       <Link
         href={props.href}
@@ -61,25 +61,15 @@ export function TalentRowCard(props: TalentRowCardProps) {
         className="absolute inset-0 rounded-2xl"
       />
 
-      {/* รูปวงกลม */}
-      <div className="pointer-events-none relative size-16 shrink-0 overflow-hidden rounded-full bg-neutral-100 ring-1 ring-neutral-200">
-        {props.photoPath ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={getPhotoProxyUrl(props.photoPath, 320)}
-            alt={props.name}
-            loading="lazy"
-            className="size-full object-cover object-top"
-          />
-        ) : (
-          <div className="flex size-full items-center justify-center text-[10px] text-neutral-400">
-            ไม่มีรูป
-          </div>
-        )}
-      </div>
+      <TalentThumb
+        path={props.photoPath}
+        name={props.name}
+        zoom={false}
+        className="pointer-events-none relative w-[108px]"
+      />
 
       {/* ข้อมูลหลัก */}
-      <div className="pointer-events-none min-w-0 flex-1">
+      <div className="pointer-events-none min-w-0 flex-1 basis-36">
         <div className="flex items-baseline gap-2">
           <p className="truncate text-base font-bold text-neutral-800">
             {props.name}
@@ -123,26 +113,31 @@ export function TalentRowCard(props: TalentRowCardProps) {
         </div>
       </div>
 
-      {/* ฝั่งขวา: สถานะ + follower สูงสุด + ไอคอน social */}
-      <div className="pointer-events-none flex shrink-0 flex-col items-end gap-1.5">
-        <span
-          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${props.statusChip.className}`}
-        >
-          {props.statusChip.label}
-        </span>
+      {/* ฝั่งขวา: สถานะ + ลบ / follower + social / ดาว · จอมือถือตกเป็นแถวล่าง
+          ปุ่มที่กดได้อยู่เหนือ overlay ลิงก์ */}
+      <div className="pointer-events-none flex w-full shrink-0 flex-wrap items-center justify-between gap-1.5 sm:w-auto sm:flex-col sm:flex-nowrap sm:items-end">
+        <div className="flex items-center gap-1.5 sm:order-first">
+          <span
+            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${props.statusChip.className}`}
+          >
+            {props.statusChip.label}
+          </span>
+          <div className="pointer-events-auto relative z-10">
+            <DeleteTalentButton id={props.talentId} name={props.name} code={props.code} />
+          </div>
+        </div>
 
-        {props.topFollower && (
-          <p className="text-sm font-bold text-neutral-800">
-            {props.topFollower.count}
-            <span className="ml-1 text-[11px] font-medium text-neutral-400">
-              on {props.topFollower.label}
-            </span>
-          </p>
-        )}
-
-        {(props.socials?.length ?? 0) > 0 && (
-          <div className="flex items-center gap-1">
-            {props.socials!.map((s) => (
+        {(props.topFollower || (props.socials?.length ?? 0) > 0) && (
+          <div className="flex items-center gap-1.5">
+            {props.topFollower && (
+              <p className="text-sm font-bold text-neutral-800">
+                {props.topFollower.count}
+                <span className="ml-1 text-[11px] font-medium text-neutral-400">
+                  on {props.topFollower.label}
+                </span>
+              </p>
+            )}
+            {props.socials?.map((s) => (
               <SocialIcon
                 key={s.key}
                 platform={s.key}
@@ -152,20 +147,14 @@ export function TalentRowCard(props: TalentRowCardProps) {
             ))}
           </div>
         )}
-      </div>
 
-      {/* ⭐ ให้ดาวจากรายการได้เลย (ไม่ต้องเข้าโปรไฟล์) — อยู่เหนือ overlay ลิงก์ */}
-      <div className="relative z-10 shrink-0 text-center">
-        <div className="flex items-center gap-0.5">
+        {/* ⭐ ให้ดาวจากรายการได้เลย (ไม่ต้องเข้าโปรไฟล์) */}
+        <div className="pointer-events-auto relative z-10 flex items-center gap-0.5">
           {[1, 2, 3, 4, 5].map((n) => (
             <form key={n} action={setTalentRating}>
               <input type="hidden" name="id" value={props.talentId} />
               {/* กดดาวเดิมซ้ำ = ล้างดาว (สลับเปิด/ปิด) */}
-              <input
-                type="hidden"
-                name="rating"
-                value={n === props.rating ? 0 : n}
-              />
+              <input type="hidden" name="rating" value={n === props.rating ? 0 : n} />
               <button
                 type="submit"
                 title={n === props.rating ? "กดซ้ำเพื่อล้างดาว" : `ให้ ${n} ดาว`}
@@ -178,12 +167,6 @@ export function TalentRowCard(props: TalentRowCardProps) {
             </form>
           ))}
         </div>
-        <p className="mt-0.5 text-[10px] text-neutral-400">ดาวจัดอันดับ</p>
-      </div>
-
-      {/* ปุ่มลบ — อยู่เหนือ overlay ลิงก์ กดแล้วถามยืนยันก่อน */}
-      <div className="relative z-10 shrink-0">
-        <DeleteTalentButton id={props.talentId} name={props.name} code={props.code} />
       </div>
     </div>
   );

@@ -9,6 +9,7 @@ import { isMissingColumn } from "@/lib/db-errors";
 import { supabase } from "@/lib/supabase/server";
 import { verifyDangerCode } from "@/lib/danger";
 import { talentEthnicities } from "@/lib/role-criteria";
+import { applyDecision } from "@/lib/applications";
 import { addTalentsToRole } from "@/lib/suggest";
 import { isAdminAuthed } from "@/lib/supabase/auth-server";
 
@@ -490,14 +491,21 @@ export async function getProjectApplications(projectId: string) {
   if (error) return [];
   if (!apps || apps.length === 0) return [];
 
+  // ดึงทีละ 50 คน — งานที่มีคนสมัคร 200 คน รูปรวมเกิน 1,000 แถว (เพดานของ
+  // PostgREST) คนท้ายๆ จะขึ้น "ไม่มีรูป" โดยไม่มีอะไรฟ้อง
   const talentIds = apps.map((a) => a.talent_id);
-  const { data: photos } = await supabase
-    .from("talent_photos")
-    .select("talent_id, kind, storage_path, display_order")
-    .in("talent_id", talentIds)
-    .order("display_order", { ascending: true });
+  const parts = await Promise.all(
+    Array.from({ length: Math.ceil(talentIds.length / 50) }, (_, i) =>
+      supabase
+        .from("talent_photos")
+        .select("talent_id, kind, storage_path, display_order")
+        .in("talent_id", talentIds.slice(i * 50, i * 50 + 50))
+        .order("display_order", { ascending: true }),
+    ),
+  );
+  const photos = parts.flatMap((r) => r.data ?? []);
   return apps.map((a) => {
-    const mine = (photos ?? []).filter((p) => p.talent_id === a.talent_id);
+    const mine = photos.filter((p) => p.talent_id === a.talent_id);
     return {
       ...a,
       photo_path:
@@ -508,75 +516,35 @@ export async function getProjectApplications(projectId: string) {
   });
 }
 
-// อนุมัติผู้สมัคร → เพิ่มเข้า project_talents (proposal เสนอลูกค้า)
-export async function approveApplication(formData: FormData) {
-  const id = String(formData.get("id"));
-  const projectId = String(formData.get("project_id"));
-  const { data: app } = await supabase
-    .from("project_applications")
-    .select("talent_id, role_id")
-    .eq("id", id)
-    .maybeSingle();
-  if (!app) return;
+// รับ/ปฏิเสธผู้สมัคร (ทีละคนหรือหลายคนที่ติ๊กไว้) และกดคืนคนที่ปฏิเสธผิด
+export async function decideApplications(projectId: string, formData: FormData) {
+  if (!(await isAdminAuthed())) redirect("/admin/login");
+  // ปุ่มในแถว ส่ง one="approve:<id>" · แถบด้านล่างส่ง decision + app_id หลายตัว
+  const [oneDecision, oneId] = String(formData.get("one") ?? "").split(":");
+  await applyDecision(
+    projectId,
+    oneId ? oneDecision : String(formData.get("decision") ?? ""),
+    oneId ? [oneId] : formData.getAll("app_id").map(String),
+  );
+  revalidatePath(`/admin/projects/${projectId}`);
+}
 
-  const { data: project } = await supabase
+// ปิดงานที่เลยวันถ่ายแล้วทีเดียวหลายงาน (หน้า Dashboard) — แค่เปลี่ยนสถานะเป็น
+// Completed ไม่ลบอะไร · เปิดกลับได้ที่ช่องสถานะในหน้าโปรเจกต์
+export async function closeProjects(formData: FormData) {
+  if (!(await isAdminAuthed())) redirect("/admin/login");
+  const ids = formData.getAll("project_id").map(String);
+  if (ids.length === 0) redirect("/admin");
+  const { data, error } = await supabase
     .from("projects")
-    .select("project_type")
-    .eq("id", projectId)
-    .single();
-  const cardType = project?.project_type === "influencer" ? "influcard" : "compcard";
-
-  const { data: maxRow } = await supabase
-    .from("project_talents")
-    .select("display_order")
-    .eq("project_id", projectId)
-    .order("display_order", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  // เพิ่มเข้า proposal (ถ้ายังไม่มี) แล้ว mark ใบสมัครเป็น approved
-  // เก็บ role_id ที่สมัครมาด้วย (defensive: ถ้ายังไม่รัน migration 017 → ใส่ base)
-  const ptRow = {
-    project_id: projectId,
-    talent_id: app.talent_id,
-    card_type: cardType,
-    display_order: (maxRow?.display_order ?? -1) + 1,
-    role_id: (app as { role_id?: string | null }).role_id ?? null,
-  };
-  const { error: insErr } = await supabase.from("project_talents").insert(ptRow);
-  if (isMissingColumn(insErr)) {
-    const { role_id: _role, ...base } = ptRow;
-    void _role;
-    await supabase.from("project_talents").insert(base);
-  }
-  await supabase
-    .from("project_applications")
-    .update({ status: "approved" })
-    .eq("id", id);
-  revalidatePath(`/admin/projects/${projectId}`);
-}
-
-export async function rejectApplication(formData: FormData) {
-  const id = String(formData.get("id"));
-  const projectId = String(formData.get("project_id"));
-  await supabase
-    .from("project_applications")
-    .update({ status: "rejected" })
-    .eq("id", id);
-  revalidatePath(`/admin/projects/${projectId}`);
-}
-
-// กดปฏิเสธผิดคน — คืนใบสมัครกลับเป็น "รอตรวจ" ได้ (ไม่มีผลข้างเคียง
-// เพราะตอนปฏิเสธไม่ได้แตะอะไรนอกจาก status และไม่ได้ส่ง LINE)
-export async function unrejectApplication(formData: FormData) {
-  const id = String(formData.get("id"));
-  const projectId = String(formData.get("project_id"));
-  await supabase
-    .from("project_applications")
-    .update({ status: "pending" })
-    .eq("id", id)
-    .eq("status", "rejected");
-  revalidatePath(`/admin/projects/${projectId}`);
+    .update({ status: "completed" })
+    .in("id", ids)
+    .in("status", ["active", "draft"])
+    .select("id");
+  if (error) throw new Error(error.message);
+  revalidatePath("/admin");
+  revalidatePath("/admin/projects");
+  redirect(`/admin?closed=${data.length}`);
 }
 
 export async function deleteProject(formData: FormData) {

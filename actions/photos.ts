@@ -3,8 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { refreshPublicRoster } from "@/lib/public-roster-cache";
 import { supabase } from "@/lib/supabase/server";
-import { getTalentSession } from "@/lib/auth/talent-session";
-import { isAdminAuthed } from "@/lib/supabase/auth-server";
+import { guardTalentWrite } from "@/lib/auth/upload-guard";
 
 export async function getTalentPhotos(talentId: string) {
   const { data, error } = await supabase
@@ -22,20 +21,9 @@ export async function deletePhoto(formData: FormData) {
   const id = String(formData.get("id"));
   const talentId = String(formData.get("talent_id"));
 
-  // Same reasoning as /api/upload: a logged-in talent (parent) may only
-  // delete photos on a talent that belongs to their LINE account.
-  // แอดมิน (Supabase Auth) ผ่านได้เสมอ — กันเคสเบราว์เซอร์แอดมินมี talent
-  // session ค้างจากการทดสอบ แล้วกดลบรูปไม่ได้ (เด้ง server error)
-  const talentSession = await getTalentSession();
-  if (talentSession && !(await isAdminAuthed())) {
-    const { data: owned } = await supabase
-      .from("talents")
-      .select("id")
-      .eq("id", talentId)
-      .eq("line_user_id", talentSession.lineUserId)
-      .maybeSingle();
-    if (!owned) throw new Error("forbidden");
-  }
+  // แอดมินหรือเจ้าของโปรไฟล์เท่านั้น · ไม่มี session = ปฏิเสธ (เดิมปล่อยผ่าน)
+  const guard = await guardTalentWrite(talentId);
+  if (!guard.ok) throw new Error(guard.error);
 
   const { data: photo } = await supabase
     .from("talent_photos")

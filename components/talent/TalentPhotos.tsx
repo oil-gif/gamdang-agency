@@ -1,24 +1,7 @@
 import { deletePhoto, getTalentPhotos } from "@/actions/photos";
+import { DeletePhotoButton } from "@/components/talent/DeletePhotoButton";
 import { PhotoUploader } from "@/components/talent/PhotoUploader";
 import { getPhotoProxyUrl } from "@/lib/storage";
-
-function DeleteButton({ id, talentId }: { id: string; talentId: string }) {
-  return (
-    <form action={deletePhoto}>
-      <input type="hidden" name="id" value={id} />
-      <input type="hidden" name="talent_id" value={talentId} />
-      <button
-        type="submit"
-        aria-label="ลบรูป"
-        className="absolute right-1.5 top-1.5 flex size-7 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm transition hover:bg-black/75"
-      >
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M18 6 6 18M6 6l12 12" strokeLinecap="round" />
-        </svg>
-      </button>
-    </form>
-  );
-}
 
 // บันทึกรูปลงเครื่อง (ส่งให้ลูกค้าโดยตรงได้เลย ไม่ต้องทำ Report)
 // ใช้ ?dl= → เซิร์ฟเวอร์ส่ง Content-Disposition: attachment (ทำงานบนมือถือด้วย)
@@ -90,7 +73,7 @@ export async function TalentPhotos({
               path={compcard.storage_path}
               name={`${label}-compcard`}
             />
-            <DeleteButton id={compcard.id} talentId={talentId} />
+            <DeletePhotoButton action={deletePhoto} id={compcard.id} talentId={talentId} />
           </div>
         ) : (
           <div className="flex aspect-video w-full max-w-sm items-center justify-center rounded-xl border border-dashed border-neutral-300 bg-neutral-50 text-sm text-neutral-400">
@@ -121,7 +104,7 @@ export async function TalentPhotos({
                 className="absolute inset-0 size-full object-cover"
               />
               <DownloadButton path={p.storage_path} name={`${label}-${i + 1}`} />
-              <DeleteButton id={p.id} talentId={talentId} />
+              <DeletePhotoButton action={deletePhoto} id={p.id} talentId={talentId} />
             </div>
           ))}
         </div>

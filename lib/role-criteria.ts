@@ -178,24 +178,37 @@ export function ageFits(dob: string | null | undefined, ages: AgeRange[]): boole
   return ages.some((r) => age >= r.min && age <= (r.max ?? 200));
 }
 
+/** เทียบคนกับ Role ทีละข้อ: ตรงกี่ข้อ และข้อไหนขัด (ข้อที่ไม่รู้ข้อมูลไม่นับ) */
+export function roleFit(t: TalentFacts, c: RoleCriteria): { hits: number; wrong: string[] } {
+  const eth = talentEthnicities(t.ethnicities, t.nationality);
+  const checks: [boolean | null, string][] = [
+    [
+      c.genders.length > 0 && t.gender ? c.genders.includes(t.gender as Gender) : null,
+      "เพศ",
+    ],
+    [ageFits(t.dob, c.ages), "อายุ"],
+    [
+      c.ethnicities.length > 0 && eth.length > 0
+        ? eth.some((e) => c.ethnicities.includes(e))
+        : null,
+      "เชื้อชาติ",
+    ],
+  ];
+  return {
+    hits: checks.filter(([ok]) => ok === true).length,
+    wrong: checks.filter(([ok]) => ok === false).map(([, label]) => label),
+  };
+}
+
 /** Role ที่เหมาะกับคนนี้ที่สุด — ขัดกันแม้ข้อเดียวตัดทิ้ง ที่เหลือเอา Role ที่ตรงหลายข้อสุด */
 export function bestRoleId(
   t: TalentFacts,
   roles: { id: string; criteria: RoleCriteria }[],
 ): string | null {
-  const eth = talentEthnicities(t.ethnicities, t.nationality);
   let best: { id: string; hits: number } | null = null;
-  for (const { id, criteria: c } of roles) {
-    const checks = [
-      c.genders.length > 0 && t.gender ? c.genders.includes(t.gender as Gender) : null,
-      ageFits(t.dob, c.ages),
-      c.ethnicities.length > 0 && eth.length > 0
-        ? eth.some((e) => c.ethnicities.includes(e))
-        : null,
-    ];
-    if (checks.includes(false)) continue;
-    const hits = checks.filter((x) => x === true).length;
-    if (hits > (best?.hits ?? 0)) best = { id, hits };
+  for (const { id, criteria } of roles) {
+    const { hits, wrong } = roleFit(t, criteria);
+    if (wrong.length === 0 && hits > (best?.hits ?? 0)) best = { id, hits };
   }
   return best?.id ?? null;
 }

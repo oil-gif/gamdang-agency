@@ -101,6 +101,19 @@ export function TalentFilterPanel({ searchParams }: { searchParams: Params }) {
       </div>
 
       <div className="space-y-1.5">
+        <Label htmlFor="photo">รูปภาพ</Label>
+        <Select name="photo" defaultValue={searchParams.photo ?? "any"}>
+          <SelectTrigger id="photo" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="any">ทั้งหมด</SelectItem>
+            <SelectItem value="none">ยังไม่มีรูป</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="space-y-1.5">
         <Label htmlFor="line">บัญชี LINE</Label>
         <Select name="line" defaultValue={searchParams.line ?? "any"}>
           <SelectTrigger id="line" className="w-full">
