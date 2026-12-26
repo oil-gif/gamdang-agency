@@ -1,6 +1,6 @@
 # PROJECT-CONTEXT — gamdang-app
 
-> แผนที่โครงสร้างโปรเจกต์ (สแกนจากโค้ดจริง · อัปเดตล่าสุด 2026-12-24) — ไว้ให้คน/AI ที่เพิ่งเข้ามา
+> แผนที่โครงสร้างโปรเจกต์ (สแกนจากโค้ดจริง · อัปเดตล่าสุด 2026-12-26) — ไว้ให้คน/AI ที่เพิ่งเข้ามา
 > เข้าใจระบบเร็วๆ ว่ามีอะไรอยู่ตรงไหน · **ความคืบหน้า/สิ่งที่ทำไปแล้ว อ่านที่ `PROGRESS.md`**
 >
 > ⚠️ ไฟล์นี้อยู่บน GitHub — **ห้ามใส่ค่า key/secret/ข้อมูลส่วนตัวของ talent เด็ดขาด**
@@ -74,7 +74,9 @@ components/
 │                   # DragOrderList (ลากวางจัดลำดับ Talent/Role),
 │                   # TalentExtraInfo (ข้อมูลเพิ่มเติมให้ลูกค้า),
 │                   # TalentFilterPanel, DangerConfirmButton, ProjectForm,
-│                   # LineLinkButton, ConsentBox, InboxUploader, BookingSearch ...
+│                   # LineLinkButton, ConsentBox, InboxUploader, BookingSearch,
+│                   # TalentThumb (กรอบรูป 3:2 แตะขยาย), TodoPanel, ApplicationList,
+│                   # CompcardBulkUpload, SuggestPicker, QuickTalentUpload ...
 ├── compcard/       # CompcardStudio, CompcardGenerator (วาดการ์ดบน canvas),
 │                   # CompcardSlots, CropperModal, ConfirmStep,
 │                   # ModelPhotoStep, LegacyCompcard, AwaitingCompcard,
@@ -101,6 +103,13 @@ lib/
 ├── public-roster.ts          # รายชื่อหน้า /talents (แคช) · public-roster-cache.ts = ตัวล้างแคช
 ├── consent.ts                # ข้อความยินยอม + เลขฉบับ + ใครต้องถูกถาม (asksConsent)
 ├── consent-record.ts         # logConsent() / setPublicWeb()
+├── role-criteria.ts          # อ่านอายุ/เพศ/เชื้อชาติจากข้อความ Role + เทียบกับคน (ใช้ฝั่ง client ได้)
+├── suggest.ts                # แนะนำ Talent ให้ Role + addTalentsToRole()
+├── applications.ts           # รับ/ปฏิเสธ/กดคืนใบสมัครหลายใบ
+├── todo.ts                   # "งานที่ต้องทำ" บน Dashboard (อ่านอย่างเดียว)
+├── compcard-queue.ts · compcard-match.ts   # เข้าคิวรอคอมการ์ดเอง · จับคู่ชื่อไฟล์กับคน
+├── shrink-image.ts           # ย่อรูปในเบราว์เซอร์ก่อนส่ง (กันชนลิมิต 4.5 MB ของ Vercel)
+├── supabase/fetch-all.ts     # อ่านตารางที่เกิน 1,000 แถว
 ├── nationality.ts            # แปลงช่องสัญชาติที่พิมพ์เอง → ไทย/อังกฤษ
 ├── danger.ts                 # รหัสยืนยันชั้นที่ 2 ก่อนลบถาวร
 ├── datetime.ts               # ⚠️ ต้องใช้แทน toLocale* (ล็อก Asia/Bangkok)
@@ -150,7 +159,7 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · c
 
 ### 🔐 Admin (ต้องล็อกอิน Supabase Auth)
 `/admin/login` · `/admin` (Dashboard) · `/admin/talents` `[id]` `new` ·
-`/admin/projects` `[id]` `[id]/print` `[id]/report` `new` ·
+`/admin/projects` `[id]` `[id]/suggest` `[id]/print` `[id]/report` `new` ·
 `/admin/shoots` `[id]` · `/admin/photos` · `/admin/approvals` ·
 `/admin/compcards` (คิวรอคอมการ์ด) · `/admin/duplicates` (ตรวจข้อมูลซ้ำ)
 
@@ -232,6 +241,7 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · c
 | `components/booking/OpenInLineApp.tsx` | พาคนที่กดลิงก์หน้าจองในแชท LINE เข้า LIFF · **กันลูป 3 ชั้น** (UA มี LIFF / URL มี `?liff=1` หรือ `liff.state` / ครั้งเดียวต่อแท็บ) ห้ามถอด — เด้งวนเมื่อไหร่หน้าจองใช้ไม่ได้ |
 | `lib/public-roster.ts` + `lib/public-roster-cache.ts` | แคชรายชื่อหน้า `/talents` · **ห้ามใส่ข้อมูลที่หน้านั้นไม่ได้โชว์** (เบอร์ อีเมล LINE ชื่อจริง วันเกิด ดาว) · เพิ่ม action/API ที่แก้ข้อมูลหรือรูปทาเลนต์ → **ต้องเรียก `refreshPublicRoster()`** ไม่งั้นหน้าเว็บค้างของเก่าถึง 10 นาที · เปลี่ยนรูปร่าง `RosterTalent` → ขยับเลข v ของคีย์แคช |
 | `lib/consent.ts` | ข้อความยินยอม · **แก้ข้อความ = ต้องเปลี่ยน `CONSENT_VERSION`** เพราะ DB เก็บแค่เลขฉบับ · หน้าเว็บสาธารณะที่ดึงรายชื่อใหม่ **ต้องกรอง `.not("public_consent","is",false)`** ไม่งั้นคนที่ขอเอาออกจะโผล่ |
+| `lib/casting.ts` | `isCastingClosed()` = ติ๊กปิดเอง **หรือ** เลยวันถ่าย · ห้ามเช็ค `casting_closed` ตรงๆ ในที่ที่ตัดสินว่ารับสมัครอยู่ไหม |
 | `lib/booking-ack.ts` | ข้อความของปุ่ม "รับทราบค่ะ" + ตัวอ่าน `#ref` ที่ webhook ใช้ · **ห้ามจับแค่คำว่า "รับทราบ"** — ข้อความแจ้งงาน casting ก็ขอให้ตอบคำนี้ แยกไม่ออก |
 | `lib/danger.ts` + `components/admin/DangerConfirmButton.tsx` | รหัสยืนยันชั้นที่ 2 ก่อน "ลบถาวร" ทุกจุด — ถอดออก = แอดมินเผลอลบข้อมูลจริงได้ |
 | `lib/compcard.ts` | สเปคคอมการ์ด (ขนาด/กรอบ/สี/CTA) — แก้ที่นี่ที่เดียว ทุกใบเปลี่ยนตาม |
@@ -244,8 +254,8 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · c
   และ `next.config.ts` มี `serverExternalPackages` + `outputFileTracingIncludes`
   **ห้ามลบทิ้ง** ลบเมื่อไหร่ = รูปพังทั้งเว็บ (เคยเกิดจริง 2026-08-19 นาน 6 ชม.)
 - อัพไฟล์ขึ้น Supabase Storage ต้องห่อเป็น **Blob** ไม่ใช่ Node Buffer (บน Vercel ไฟล์จะเสีย)
-- ⚠️ **PostgREST คืนสูงสุด 1,000 แถวต่อคำสั่งโดยไม่แจ้ง error** (พลาดมาแล้ว 2 รอบ) — `talents` และ
-  `talent_photos` เกินแล้วทั้งคู่ ต้องแบ่งหน้าด้วย `.range()` · และ `.in()` ที่ใส่ id หลายร้อยตัว = Bad Request
+- ⚠️ **PostgREST คืนสูงสุด 1,000 แถวต่อคำสั่งโดยไม่แจ้ง error** (พลาดมาแล้ว 3 รอบ) — `talents` และ
+  `talent_photos` เกินแล้วทั้งคู่ ใช้ `fetchAll()` จาก `lib/supabase/fetch-all.ts` · และ `.in()` ที่ใส่ id หลายร้อยตัว = Bad Request
 - ไฟล์ `"use server"` **export ได้เฉพาะ async function** (ค่าคงที่ต้องย้ายไป `lib/`)
 - รูปทุก route เก็บที่ **ด้านยาว ≤1600px + WebP q80** — ห้ามเก็บไฟล์ต้นฉบับ
 
