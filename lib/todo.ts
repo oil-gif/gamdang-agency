@@ -1,5 +1,6 @@
 import "server-only";
 import { todayTH } from "@/lib/datetime";
+import { getShootWaits } from "@/lib/shoot-wait";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { supabase } from "@/lib/supabase/server";
 
@@ -28,7 +29,7 @@ const countBy = <T,>(rows: T[], key: (r: T) => string) => {
 
 export async function getTodo() {
   const today = todayTH();
-  const [{ data: open, error }, noPhoto, unsent] = await Promise.all([
+  const [{ data: open, error }, noPhoto, unsent, waits] = await Promise.all([
     supabase
       .from("projects")
       .select("id, name, status, project_type, shooting_date, client_sent_at")
@@ -49,6 +50,7 @@ export async function getTodo() {
       .eq("status", "approved")
       .is("line_confirm_sent_at", null)
       .gte("shoot_day.shoot_date", today),
+    getShootWaits(),
   ]);
   if (error) throw new Error(error.message);
 
@@ -137,8 +139,11 @@ export async function getTodo() {
     (b) => b.shoot_day.id,
   );
 
+  const shootWaits = [...waits.values()].filter((w) => w.status === "active").length;
+
   return {
-    noPhoto: noPhoto.count ?? 0,
+    noPhoto: Math.max((noPhoto.count ?? 0) - shootWaits, 0),
+    shootWaits,
     unsentConfirms: unsent.data?.length ?? 0,
     unsentDayId: [...unsentDays.keys()][0] ?? null,
     projects,

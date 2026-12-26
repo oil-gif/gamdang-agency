@@ -113,6 +113,7 @@ export default async function TalentsListPage({
                 label: STATUS_LABEL_TH[t.status] ?? t.status,
                 className: STATUS_CHIP[t.status] ?? "bg-neutral-200 text-neutral-600",
               }}
+              shootWait={t.shoot_wait}
               socials={
                 t.is_influencer
                   ? talentSocials(t).map((s) => ({

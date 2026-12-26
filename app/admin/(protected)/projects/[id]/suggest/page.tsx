@@ -265,7 +265,7 @@ export default async function SuggestPage({
       <p className="text-sm text-neutral-600">
         เรียงจากคนที่สมัครงานนี้
         {result.appliedMatches > 0 && ` (ตรงเงื่อนไข ${result.appliedMatches} คน)`} แล้วตามดาวและจำนวนงานที่ลูกค้าเคยเลือก
-        ไม่รวมคนที่อยู่ในโปรเจกต์แล้ว
+        ไม่รวมคนที่อยู่ในโปรเจกต์แล้วและคนที่ยังไม่มีรูป
       </p>
 
       <SuggestPicker

@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { setTalentRating } from "@/actions/talents";
-import { DeleteTalentButton } from "@/components/admin/DeleteTalentButton";
+import { deleteTalent, setTalentRating } from "@/actions/talents";
+import { DangerConfirmButton } from "@/components/admin/DangerConfirmButton";
 import { SocialIcon } from "@/components/SocialIcon";
 import { TalentThumb } from "@/components/admin/TalentThumb";
+import { FALLBACK_PHRASE, hasDangerCode } from "@/lib/danger";
 
 // การ์ด talent แบบ "บาร์ยาว" สำหรับ list หลังบ้าน — เห็นข้อมูลครบโดยไม่ต้อง
 // hover (ชื่อ อายุ เพศ สัดส่วน follower สูงสุด ไอคอน social และ Expertise)
@@ -30,6 +31,7 @@ export type TalentRowCardProps = {
   roles: { model: boolean; influ: boolean; ai: boolean };
   tierLabel?: string | null;
   statusChip: { label: string; className: string };
+  shootWait?: string | null; // จองถ่ายไว้ ยังไม่มีรูป
   socials?: RowCardSocial[];
   topFollower?: { short: string; label: string; count: string } | null;
   categories?: string[]; // Expertise ของ influencer
@@ -99,6 +101,9 @@ export function TalentRowCard(props: TalentRowCardProps) {
           {props.tierLabel && (
             <RoleBadge className="bg-amber-100 text-amber-700">{props.tierLabel}</RoleBadge>
           )}
+          {props.shootWait && (
+            <RoleBadge className="bg-orange-100 text-orange-800">📷 {props.shootWait}</RoleBadge>
+          )}
           {/* Expertise */}
           {props.categories && props.categories.length > 0 && (
             <span className="truncate text-xs font-medium text-[#B82233]">
@@ -123,7 +128,17 @@ export function TalentRowCard(props: TalentRowCardProps) {
             {props.statusChip.label}
           </span>
           <div className="pointer-events-auto relative z-10">
-            <DeleteTalentButton id={props.talentId} name={props.name} code={props.code} />
+            <DangerConfirmButton
+              action={deleteTalent}
+              hiddenFields={{ id: props.talentId }}
+              label="ลบ Talent"
+              icon
+              title={`ลบ "${props.name}"${props.code ? ` (${props.code})` : ""} ถาวร?`}
+              description="ข้อมูลโปรไฟล์ รูปภาพ และประวัติงานทั้งหมดจะถูกลบ — กู้คืนไม่ได้"
+              confirmLabel="ลบประวัติถาวร"
+              needsCode={hasDangerCode()}
+              fallbackPhrase={FALLBACK_PHRASE}
+            />
           </div>
         </div>
 

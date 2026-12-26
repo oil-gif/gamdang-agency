@@ -451,7 +451,6 @@ export function TalentForm({
                   <SelectItem value="pending">รออนุมัติ</SelectItem>
                   <SelectItem value="active">อนุมัติแล้ว</SelectItem>
                   <SelectItem value="rejected">ปฏิเสธ</SelectItem>
-                  <SelectItem value="inactive">ไม่ใช้งาน</SelectItem>
                 </SelectContent>
               </Select>
             </div>

@@ -14,6 +14,7 @@ const STATUS: Record<string, { label: string; className: string }> = {
 };
 
 type Summary = {
+  shootWait: string | null;
   photoCount: number;
   hasCompcard: boolean;
   photoPath: string | null;
@@ -102,6 +103,11 @@ export function TalentProfileHeader({
             >
               {status.label}
             </span>
+            {summary.shootWait && (
+              <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-semibold text-orange-800">
+                📷 {summary.shootWait}
+              </span>
+            )}
             {talent.is_model && (
               <span className="rounded-full bg-[#1D4ED8]/10 px-2.5 py-0.5 text-xs font-semibold text-[#1D4ED8]">
                 MODEL

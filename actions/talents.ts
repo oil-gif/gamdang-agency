@@ -11,6 +11,7 @@ import { getTalentSession } from "@/lib/auth/talent-session";
 import { verifyDangerCode } from "@/lib/danger";
 import { setPublicWeb } from "@/lib/consent-record";
 import { refreshPublicRoster } from "@/lib/public-roster-cache";
+import { getShootWaits } from "@/lib/shoot-wait";
 
 // รูปตัวแทนของ talent สำหรับการ์ด/ลิสต์ — เลือก "รูปหลัก → หน้าตรง" ก่อนเสมอ
 // (compcard_slots.single = รูปหลัก, headshot = หน้าตรง) แล้วค่อย fallback เป็น
@@ -31,7 +32,8 @@ export type TalentFilters = {
   rating?: "rated" | "unrated"; // ⭐ มีดาวแล้ว / ยังไม่ได้ให้ดาว
   newDays?: number; // สมัครเข้ามาใหม่ภายใน N วัน
   line?: "linked" | "unlinked"; // ผูก LINE แล้ว / ยังไม่ผูก
-  photo?: "none"; // ยังไม่มีรูปเลย
+  // none = ยังไม่มีรูปเลย · shoot = เฉพาะที่จองถ่ายไว้ · missing = ไม่ได้จองถ่าย
+  photo?: "none" | "shoot" | "missing";
   role?: "model" | "influencer" | "ai";
   gender?: string;
   status?: string;
@@ -86,13 +88,18 @@ export async function getTalentsWithPhotos(
     .from("talents")
     .select(
       // ต้องพ่วงตารางรูปเฉพาะตอนกรอง "ยังไม่มีรูป" (ระบุ FK เพราะมี 2 เส้นทาง)
-      (filters.photo === "none"
+      (filters.photo
         ? "*, any_photo:talent_photos!talent_photos_talent_id_fkey(id)"
         : "*") as "*",
       { count: "exact" },
     )
     .order("created_at", { ascending: false });
-  if (filters.photo === "none") query = query.is("any_photo", null);
+  if (filters.photo) query = query.is("any_photo", null);
+  if (filters.photo === "shoot" || filters.photo === "missing") {
+    const ids = [...(await getShootWaits()).keys()];
+    if (filters.photo === "shoot") query = query.in("id", ids);
+    else if (ids.length > 0) query = query.not("id", "in", `(${ids.join(",")})`);
+  }
 
   if (filters.q) {
     const term = filters.q.replace(/[%,]/g, "");
@@ -139,12 +146,17 @@ export async function getTalentsWithPhotos(
     )
     .order("display_order", { ascending: true });
 
+  const rows = talents.map((t) => {
+    const mine = (photos ?? []).filter((p) => p.talent_id === t.id);
+    return { ...t, photo_path: pickPrimaryPhoto(t, mine) };
+  });
+  const waits = rows.some((t) => !t.photo_path) ? await getShootWaits() : null;
   return {
     total: count ?? 0,
-    talents: talents.map((t) => {
-      const mine = (photos ?? []).filter((p) => p.talent_id === t.id);
-      return { ...t, photo_path: pickPrimaryPhoto(t, mine) };
-    }),
+    talents: rows.map((t) => ({
+      ...t,
+      shoot_wait: (!t.photo_path && waits?.get(t.id)?.label) || null,
+    })),
   };
 }
 
@@ -885,6 +897,10 @@ export async function getTalentAdminSummary(talentId: string) {
     );
 
   return {
+    shootWait:
+      all.length === 0
+        ? ((await getShootWaits(talentId)).get(talentId)?.label ?? null)
+        : null,
     photoCount: all.filter((p) => p.kind === "gallery").length,
     hasCompcard: all.some((p) => p.kind === "compcard"),
     photoPath:

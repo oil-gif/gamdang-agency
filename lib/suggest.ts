@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabase/server";
 // แนะนำ Talent ให้ Role — หน้า /admin/projects/[id]/suggest
 // คนที่ข้อมูลครบและตรงทุกข้อ = matches · คนที่เท่าที่รู้ก็ตรง แต่บางช่องว่าง = partial
 // (แยกให้เห็น ไม่ซ่อนเงียบ — 7% ไม่ได้กรอกเพศ, 9% ไม่รู้เชื้อชาติ)
+// คนที่ยังไม่มีรูปเลย = ไม่แนะนำ แม้สมัครงานนี้ไว้ (พี่เจ้าของขอ 2026-12-26)
 
 export type SuggestFilter = {
   genders: Gender[];
@@ -96,8 +97,10 @@ export async function getSuggestions(
       supabase
         .from("talents")
         .select(
-          "id, code, nickname_en, nickname_th, gender, dob, height_cm, nationality, ethnicities, rating, max_followers, is_model, is_influencer, status, created_at, compcard_slots",
+          "id, code, nickname_en, nickname_th, gender, dob, height_cm, nationality, ethnicities, rating, max_followers, is_model, is_influencer, status, created_at, compcard_slots, any_photo:talent_photos!talent_photos_talent_id_fkey(id)",
         )
+        .not("any_photo", "is", null)
+        .limit(1, { referencedTable: "any_photo" })
         .in("status", ["active", "draft"])
         .eq("is_ai_model", false)
         .is("deletion_requested_at", null)

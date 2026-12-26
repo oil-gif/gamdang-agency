@@ -66,7 +66,6 @@ export function TalentFilterPanel({ searchParams }: { searchParams: Params }) {
             <SelectItem value="active">อนุมัติแล้ว</SelectItem>
             <SelectItem value="draft">⚡ ใบร่าง (มีแต่คอมการ์ด)</SelectItem>
             <SelectItem value="rejected">ปฏิเสธ</SelectItem>
-            <SelectItem value="inactive">ไม่ใช้งาน</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -108,7 +107,9 @@ export function TalentFilterPanel({ searchParams }: { searchParams: Params }) {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="any">ทั้งหมด</SelectItem>
-            <SelectItem value="none">ยังไม่มีรูป</SelectItem>
+            <SelectItem value="none">ยังไม่มีรูป (ทั้งหมด)</SelectItem>
+            <SelectItem value="shoot">จองถ่ายไว้ รอรูปถ่ายโปรไฟล์</SelectItem>
+            <SelectItem value="missing">ไม่มีรูป และไม่ได้จองถ่าย</SelectItem>
           </SelectContent>
         </Select>
       </div>

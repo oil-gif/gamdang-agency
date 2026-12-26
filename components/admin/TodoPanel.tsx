@@ -23,8 +23,13 @@ export function TodoPanel({
     { n: counts.compcards, label: "มาถ่ายแล้ว รอคอมการ์ด", href: "/admin/compcards" },
     {
       n: todo.noPhoto,
-      label: "อนุมัติแล้วแต่ยังไม่มีรูป",
-      href: "/admin/talents?status=active&photo=none",
+      label: "อนุมัติแล้ว ไม่มีรูป และไม่ได้จองถ่าย",
+      href: "/admin/talents?status=active&photo=missing",
+    },
+    {
+      n: todo.shootWaits,
+      label: "จองถ่ายไว้ รอรูปถ่ายโปรไฟล์",
+      href: "/admin/talents?status=active&photo=shoot",
     },
   ].filter((l) => l.n > 0);
   if (lines.length + todo.projects.length + todo.past.length === 0) return null;

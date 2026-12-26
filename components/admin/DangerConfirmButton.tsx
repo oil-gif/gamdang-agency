@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 
 // ปุ่มสำหรับการกระทำที่กู้คืนไม่ได้ — กดแล้วเปิด modal ให้กรอกรหัสยืนยัน
 // (ชั้นที่ 2) ก่อนส่งฟอร์มจริง · กันแอดมินเผลอกดลบ
@@ -13,6 +14,7 @@ export function DangerConfirmButton({
   confirmLabel = "ยืนยันลบถาวร",
   needsCode,
   fallbackPhrase,
+  icon = false,
 }: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   action: (formData: FormData) => any;
@@ -24,6 +26,8 @@ export function DangerConfirmButton({
   /** true = ตั้ง ADMIN_DANGER_CODE แล้ว (ขอรหัสลับ) · false = ขอพิมพ์คำยืนยัน */
   needsCode: boolean;
   fallbackPhrase: string;
+  /** true = ปุ่มไอคอนถังขยะ (ในรายการ) */
+  icon?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
@@ -34,12 +38,25 @@ export function DangerConfirmButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-lg px-3 py-1.5 text-sm font-medium text-rose-600 transition hover:bg-rose-50"
+        title={icon ? label : undefined}
+        aria-label={icon ? label : undefined}
+        className={
+          icon
+            ? "flex size-8 items-center justify-center rounded-full text-neutral-300 transition hover:bg-rose-50 hover:text-rose-600"
+            : "rounded-lg px-3 py-1.5 text-sm font-medium text-rose-600 transition hover:bg-rose-50"
+        }
       >
-        {label}
+        {icon ? (
+          <svg viewBox="0 0 24 24" fill="none" className="size-4" stroke="currentColor" strokeWidth="2">
+            <path d="M3 6h18M8 6V4h8v2m-9 0v14a1 1 0 001 1h8a1 1 0 001-1V6M10 11v6M14 11v6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        ) : (
+          label
+        )}
       </button>
 
-      {open && (
+      {/* portal: การ์ดในรายการมี transform ตอน hover ทำให้ fixed เพี้ยน */}
+      {open && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
             <div className="flex items-start gap-3">
@@ -107,7 +124,8 @@ export function DangerConfirmButton({
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
