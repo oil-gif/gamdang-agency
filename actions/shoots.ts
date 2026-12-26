@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { thaiDateLabel } from "@/lib/booking";
 import { ACK_LABEL, buildAckText } from "@/lib/booking-ack";
+import { bookingConfirmText } from "@/lib/booking-confirm";
 import { formatThaiDate } from "@/lib/datetime";
 import { BOOKING, BOOKING_FREED_STATUSES } from "@/lib/constants";
 import { verifyDangerCode } from "@/lib/danger";
@@ -14,6 +15,7 @@ import {
   type LineFailReason,
 } from "@/lib/line-messaging";
 import { queueForCompcard, unqueueForCompcard } from "@/lib/compcard-queue";
+import { isAdminAuthed } from "@/lib/supabase/auth-server";
 import { supabase } from "@/lib/supabase/server";
 
 // ===== รอบถ่าย (shooting days) =====
@@ -488,11 +490,11 @@ export async function setBookingStatus(formData: FormData) {
   // ⚠️ ทุกกรณีที่ไม่ใช่ "sent" — เดิมเตือนแค่ quota/failed ส่วน "ไม่ได้ผูก LINE"
   // กับ "บล็อก OA" เงียบ แอดมินเลยเข้าใจว่าส่งถึงแล้ว (เจอจริง 2026-12-12)
   if (lineResult && lineResult !== "sent") {
-    redirect(backToDay(dayId, formData, { linefail: lineResult }));
+    redirect(backToDay(dayId, formData, { linefail: lineResult, lf: id }));
   }
 }
 
-// ข้อความยืนยันรอบถ่าย (ใช้ทั้งส่ง LINE อัตโนมัติ และปุ่ม "คัดลอกข้อความ")
+// ผู้รับ + ข้อความยืนยันรอบถ่าย (ตัวข้อความอยู่ใน lib/booking-confirm.ts)
 export async function buildBookingConfirmText(bookingId: string) {
   const { data: b } = await supabase
     .from("shoot_bookings")
@@ -513,10 +515,6 @@ export async function buildBookingConfirmText(bookingId: string) {
   const lineUserId = (b.line_user_id as string | null) ?? talentLine;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const day = b.shoot_day as any;
-  const pkg = BOOKING.packages[b.package as keyof typeof BOOKING.packages];
-  const name = [b.full_name, b.nickname ? `(${b.nickname})` : ""]
-    .filter(Boolean)
-    .join(" ");
   // ชื่อในปุ่มรับทราบ: ชื่อเล่นขึ้นก่อน — แอดมินจำน้องจากชื่อเล่น
   const nick = b.nickname_th || b.nickname;
   const ackName = nick ? `${nick} (${b.full_name})` : b.full_name;
@@ -530,26 +528,7 @@ export async function buildBookingConfirmText(bookingId: string) {
       name: ackName,
       when: `${day ? formatThaiDate(day.shoot_date, { year: undefined }) : "-"} ${b.hour} น.`,
     }),
-    text: [
-      "✅ แก้มแดง ยืนยันรอบถ่ายโปรไฟล์",
-      name,
-      // ย้ายมาจากรอบที่ขอเลื่อน (migration 029) — บอกให้ชัดว่ารอบเดิมยกเลิกแล้ว
-      ...(b.rescheduled_from_date
-        ? [
-            `เลื่อนจากรอบ ${thaiDateLabel(b.rescheduled_from_date)}${b.rescheduled_from_hour ? ` ${b.rescheduled_from_hour} น.` : ""} มาเป็นรอบใหม่ด้านล่างเรียบร้อยแล้วค่ะ`,
-          ]
-        : []),
-      "",
-      `วันถ่าย: ${day ? thaiDateLabel(day.shoot_date) : "-"}${day?.location ? ` · ${day.location}` : ""}`,
-      `รอบ: ${b.hour} น. · ${pkg ? `${pkg.name} (${pkg.subtitle})` : b.package}`,
-      "",
-      "ใกล้วันถ่ายทีมงานจะส่งแจ้งเตือนอีกครั้งค่ะ",
-      "",
-      `📌 รบกวนกดปุ่ม "${ACK_LABEL}" ด้านล่าง (หรือพิมพ์ตอบกลับ รับทราบ) เพื่อยืนยันรอบถ่ายด้วยนะคะ`,
-      "",
-      "ระหว่างรอถ่ายรูปและคอมการ์ดจากแก้มแดง สามารถจัดการโปรไฟล์และเพิ่มรูปถ่ายของตนเองก่อนได้ที่",
-      `https://liff.line.me/${process.env.NEXT_PUBLIC_LIFF_ID ?? "2010689219-wGKbITGb"}`,
-    ].join("\n"),
+    text: bookingConfirmText(b, day, "line"),
   };
 }
 
@@ -611,7 +590,8 @@ export async function resendBookingConfirmLine(formData: FormData) {
   if (result === "no-line") {
     redirect(
       backToDay(dayId, formData, {
-        error: "คนนี้ไม่ได้จองผ่าน LINE — โทรหรือทักแจ้งเองนะคะ",
+        linefail: result,
+        lf: id,
       }),
     );
   }
@@ -621,9 +601,25 @@ export async function resendBookingConfirmLine(formData: FormData) {
     backToDay(
       dayId,
       formData,
-      result === "sent" ? { linesent: "1" } : { linefail: result },
+      result === "sent" ? { linesent: "1" } : { linefail: result, lf: id },
     ),
   );
+}
+
+// แอดมินคัดลอกข้อความไปส่งเองแล้ว → นับว่าแจ้งลูกค้าแล้ว (ออกจาก "ยังไม่ได้แจ้ง")
+export async function markBookingNotified(formData: FormData) {
+  if (!(await isAdminAuthed())) redirect("/admin/login");
+  const { error } = await supabase
+    .from("shoot_bookings")
+    .update({ line_confirm_sent_at: new Date().toISOString() })
+    .eq("id", String(formData.get("id")))
+    .eq("status", "approved")
+    .is("line_confirm_sent_at", null);
+  if (error) throw new Error(error.message);
+  const dayId = String(formData.get("day_id"));
+  revalidatePath(`/admin/shoots/${dayId}`);
+  revalidatePath("/admin");
+  redirect(backToDay(dayId, formData, { notified: "1" }));
 }
 
 // แอดมินจองแทนลูกค้า (คนจองเองไม่เป็น / ติดปัญหาอุปกรณ์ / walk-in)

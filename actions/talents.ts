@@ -12,6 +12,8 @@ import { verifyDangerCode } from "@/lib/danger";
 import { setPublicWeb } from "@/lib/consent-record";
 import { refreshPublicRoster } from "@/lib/public-roster-cache";
 import { getShootWaits } from "@/lib/shoot-wait";
+import { mergeTalents } from "@/lib/merge-talents";
+import { isAdminAuthed } from "@/lib/supabase/auth-server";
 import { pickRound, QUEUE_BOOKINGS, type QueueBooking } from "@/lib/compcard-queue";
 import { todayTH } from "@/lib/datetime";
 
@@ -730,16 +732,16 @@ export async function deleteTalent(formData: FormData) {
 // — ไม่ใช้ "เบอร์โทรซ้ำ" เป็นเกณฑ์ เพราะแม่ 1 คนสมัครให้ลูกหลายคนใช้เบอร์เดียวกัน
 type DupRow = {
   id: string;
-  code: string | null;
+  code: string;
   nickname_en: string | null;
   nickname_th: string | null;
+  full_name: string | null;
   dob: string | null;
   phone: string | null;
-  status: string;
+  email: string | null;
   line_user_id: string | null;
   created_at: string;
   rating: number;
-  compcard_slots: Record<string, string> | null;
 };
 
 const dupKey = (t: Pick<DupRow, "nickname_en" | "nickname_th" | "dob">) => {
@@ -753,7 +755,7 @@ export async function getDuplicateTalents() {
     supabase
       .from("talents")
       .select(
-        "id, code, nickname_en, nickname_th, dob, phone, status, line_user_id, created_at, rating, compcard_slots",
+        "id, code, nickname_en, nickname_th, full_name, dob, phone, email, line_user_id, created_at, rating",
       )
       .order("created_at", { ascending: true })
       .order("id")
@@ -771,10 +773,14 @@ export async function getDuplicateTalents() {
 
   // ข้อมูลประกอบการตัดสินใจว่าจะเก็บใบไหน: จำนวนรูป + จำนวนงานที่เคยอยู่
   const ids = dupGroups.flat().map((t) => t.id);
-  const [{ data: photos }, { data: pts }] = await Promise.all([
+  const [{ data: photos }, { data: pts }, { data: apps }, { data: books }] = await Promise.all([
     supabase.from("talent_photos").select("talent_id, kind").in("talent_id", ids),
     supabase.from("project_talents").select("talent_id").in("talent_id", ids),
+    supabase.from("project_applications").select("talent_id").in("talent_id", ids),
+    supabase.from("shoot_bookings").select("talent_id").in("talent_id", ids),
   ]);
+  const countOf = (rows: { talent_id: string }[] | null, id: string) =>
+    (rows ?? []).filter((r) => r.talent_id === id).length;
   const photoCount = new Map<string, number>();
   const hasCompcard = new Set<string>();
   for (const p of photos ?? []) {
@@ -795,6 +801,8 @@ export async function getDuplicateTalents() {
       photos: photoCount.get(t.id) ?? 0,
       hasCompcard: hasCompcard.has(t.id),
       projects: projectCount.get(t.id) ?? 0,
+      applications: countOf(apps, t.id),
+      bookings: countOf(books, t.id),
     })),
   }));
 }
@@ -828,30 +836,43 @@ export async function getUnlinkedCount() {
   return count ?? 0;
 }
 
-// ลบโปรไฟล์ซ้ำ (จากหน้าตรวจข้อมูลซ้ำ) — ต้องผ่านรหัสยืนยันเหมือนลบถาวรอื่นๆ
-export async function deleteDuplicateTalent(formData: FormData) {
-  const id = String(formData.get("id"));
+// รวมโปรไฟล์ซ้ำเป็นใบเดียว: ย้ายทุกอย่างมาที่ใบที่เก็บ แล้วลบใบที่ซ้ำ (lib/merge-talents.ts)
+export async function mergeDuplicateTalents(formData: FormData) {
+  if (!(await isAdminAuthed())) redirect("/admin/login");
+  const back = (q: Record<string, string>) => `/admin/duplicates?${new URLSearchParams(q)}`;
   if (!verifyDangerCode(String(formData.get("danger_code") ?? ""))) {
-    redirect(
-      `/admin/duplicates?error=${encodeURIComponent("รหัสยืนยันไม่ถูกต้อง — ยังไม่ได้ลบ")}`,
-    );
+    redirect(back({ error: "รหัสยืนยันไม่ถูกต้อง — ยังไม่ได้รวม" }));
   }
-  const { data: photos } = await supabase
-    .from("talent_photos")
-    .select("storage_path")
-    .eq("talent_id", id);
-  const paths = (photos ?? [])
-    .map((p) => p.storage_path)
-    .filter((p): p is string => Boolean(p));
-  if (paths.length > 0) {
-    await supabase.storage.from("talent-photos").remove(paths);
+  const keepId = String(formData.get("keep") ?? "");
+  const oldIds = String(formData.get("old") ?? "").split(",").filter(Boolean);
+
+  // รวมได้เฉพาะคนที่ยังขึ้นว่าซ้ำกันอยู่ตอนนี้ — หน้าเก่าค้าง/ข้อมูลถูกแก้ไปแล้ว ไม่ทำ
+  const { data } = await supabase
+    .from("talents")
+    .select("id, code, nickname_en, nickname_th, dob")
+    .in("id", [keepId, ...oldIds]);
+  const keep = data?.find((t) => t.id === keepId);
+  const key = keep && dupKey(keep);
+  if (!keep || !key || oldIds.length === 0 || data!.some((t) => dupKey(t) !== key)) {
+    redirect(back({ error: "ข้อมูลเปลี่ยนไปแล้ว ลองดูรายการใหม่อีกครั้ง" }));
   }
-  const { error } = await supabase.from("talents").delete().eq("id", id);
-  if (error) throw new Error(error.message);
+
+  let failed = false;
+  try {
+    for (const old of oldIds) await mergeTalents(keepId, old);
+  } catch (e) {
+    console.error("mergeTalents failed:", e);
+    failed = true;
+  }
   refreshPublicRoster();
-  revalidatePath("/admin/duplicates");
-  revalidatePath("/admin/talents");
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
+  redirect(
+    back(
+      failed
+        ? { error: "รวมไม่สำเร็จ ข้อมูลยังอยู่ครบ ลองกดอีกครั้ง" }
+        : { merged: `${keep.nickname_en || keep.nickname_th} (${keep.code})` },
+    ),
+  );
 }
 
 // แอดมินให้ดาว 0-5 (ใช้จัดอันดับหน้า /talents) — 0 = เอาดาวออก

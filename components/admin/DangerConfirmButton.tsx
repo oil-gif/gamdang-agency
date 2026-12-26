@@ -15,6 +15,7 @@ export function DangerConfirmButton({
   needsCode,
   fallbackPhrase,
   icon = false,
+  buttonClassName,
 }: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   action: (formData: FormData) => any;
@@ -28,6 +29,8 @@ export function DangerConfirmButton({
   fallbackPhrase: string;
   /** true = ปุ่มไอคอนถังขยะ (ในรายการ) */
   icon?: boolean;
+  /** หน้าตาปุ่มที่ไม่ใช่การลบ (เช่น รวมโปรไฟล์) */
+  buttonClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
@@ -41,7 +44,7 @@ export function DangerConfirmButton({
         title={icon ? label : undefined}
         aria-label={icon ? label : undefined}
         className={
-          icon
+          buttonClassName ? buttonClassName : icon
             ? "flex size-8 items-center justify-center rounded-full text-neutral-300 transition hover:bg-rose-50 hover:text-rose-600"
             : "rounded-lg px-3 py-1.5 text-sm font-medium text-rose-600 transition hover:bg-rose-50"
         }
@@ -81,7 +84,7 @@ export function DangerConfirmButton({
                   className="text-sm font-semibold text-neutral-700"
                 >
                   {needsCode ? (
-                    <>รหัสยืนยันการลบ (ถามเจ้าของระบบ)</>
+                    <>รหัสยืนยัน (ถามเจ้าของระบบ)</>
                   ) : (
                     <>
                       พิมพ์คำว่า{" "}

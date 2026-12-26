@@ -16,8 +16,8 @@ export function TodoPanel({
     { n: counts.bookings, label: "สลิปจองถ่ายรอตรวจ", href: "/admin/shoots" },
     {
       n: todo.unsentConfirms,
-      label: "จองถ่ายแล้ว ยังไม่ได้รับ LINE ยืนยัน",
-      href: `/admin/shoots/${todo.unsentDayId}`,
+      label: "จองถ่ายแล้ว ยังไม่ได้แจ้งยืนยัน",
+      href: `/admin/shoots/${todo.unsentDayId}?bs=unsent#queue`,
     },
     { n: counts.approvals, label: "คนสมัครใหม่รออนุมัติ", href: "/admin/approvals" },
     { n: counts.compcards, label: "มาถ่ายแล้ว รอคอมการ์ด", href: "/admin/compcards" },

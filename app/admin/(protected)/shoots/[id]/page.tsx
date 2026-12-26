@@ -10,6 +10,7 @@ import {
   moveBooking,
   saveShootDay,
   setBookingArrival,
+  markBookingNotified,
   resendBookingConfirmLine,
   setBookingStatus,
   toggleShootSlot,
@@ -26,8 +27,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { BOOKING, BOOKING_FREED_STATUSES } from "@/lib/constants";
-import { LINE_FAIL_TEXT, type LineFailReason } from "@/lib/line-messaging";
-import { formatThaiDateTime, formatThaiTime } from "@/lib/datetime";
+import { bookingConfirmText } from "@/lib/booking-confirm";
+import { BookingCopyButton } from "@/components/admin/BookingCopyButton";
+import { LineFailNotice } from "@/components/admin/LineFailNotice";
+import { formatThaiDateTime, formatThaiTime, todayTH } from "@/lib/datetime";
 
 const STATUS_CHIP: Record<string, { label: string; className: string }> = {
   pending: { label: "⏳ รอตรวจ", className: "bg-amber-100 text-amber-700" },
@@ -49,6 +52,8 @@ export default async function ShootDayDetailPage({
     added?: string;
     moved?: string;
     linefail?: string;
+    lf?: string; // คิวที่ LINE ส่งไม่ออก
+    notified?: string;
     linesent?: string;
     bs?: string;
     bpage?: string;
@@ -60,7 +65,7 @@ export default async function ShootDayDetailPage({
 }) {
   const { id } = await params;
   const {
-    error, added, moved, linefail, linesent, bs, bpage, bq, bp, ba, bfocus,
+    error, added, moved, linefail, lf, linesent, notified, bs, bpage, bq, bp, ba, bfocus,
   } = await searchParams;
   const [day, bookings, counts] = await Promise.all([
     getShootDay(id),
@@ -78,12 +83,19 @@ export default async function ShootDayDetailPage({
     approved: bookings.filter((b) => b.status === "approved").length,
     rejected: bookings.filter((b) => b.status === "rejected").length,
     postponed: bookings.filter((b) => b.status === "postponed").length,
+    unsent: 0,
   };
+  // อนุมัติแล้วแต่ยังไม่มีใครแจ้งลูกค้า (LINE ส่งไม่ออก/ไม่ผูก LINE) · รอบที่ผ่านไปแล้วไม่ต้องตาม
+  const upcoming = day.shoot_date >= todayTH();
+  const isUnsent = (b: (typeof bookings)[number]) =>
+    upcoming && b.status === "approved" && !b.line_confirm_sent_at;
+  statusCounts.unsent = bookings.filter(isUnsent).length;
   const bStatus =
     bs === "pending" ||
     bs === "approved" ||
     bs === "rejected" ||
-    bs === "postponed"
+    bs === "postponed" ||
+    bs === "unsent"
       ? bs
       : "all";
   // กรองเพิ่ม 2 มิติ (พี่เจ้าของขอ 2026-09-14): แพ็กเกจ + เช็คอิน · ใช้ร่วมกับ
@@ -92,7 +104,9 @@ export default async function ShootDayDetailPage({
   const bArr = ba === "in" || ba === "out" ? ba : "all";
 
   const byStatus =
-    bStatus === "all" ? bookings : bookings.filter((b) => b.status === bStatus);
+    bStatus === "all"
+      ? bookings
+      : bookings.filter((b) => (bStatus === "unsent" ? isUnsent(b) : b.status === bStatus));
 
   // คิวที่ "ถ่ายรอบนี้จริง" — ตัดเลื่อนรอบ/ปฏิเสธออก เพราะคืนที่นั่งไปแล้ว
   // (กติกาเดียวกับ BOOKING_FREED_STATUSES ที่ใช้นับที่นั่ง)
@@ -219,6 +233,14 @@ export default async function ShootDayDetailPage({
     return `/admin/shoots/${id}${str ? `?${str}` : ""}#queue`;
   };
 
+  const copyProps = (b: (typeof bookings)[number]) => ({
+    text: bookingConfirmText(b, day, "copy"),
+    notified: !!b.line_confirm_sent_at,
+    action: markBookingNotified,
+    hiddenFields: { id: b.id as string, day_id: id, view: viewParam },
+  });
+  const failed = linefail ? bookings.find((b) => b.id === lf) : undefined;
+
   // ขอลิงก์สลิปเฉพาะใบที่โชว์จริง — เดิมขอครบทุกคิวทุกครั้งที่เปิดหน้า
   const slipUrls = await Promise.all(
     visibleBookings.map((b) => (b.slip_path ? getSlipUrl(b.slip_path) : null)),
@@ -278,29 +300,6 @@ export default async function ShootDayDetailPage({
       {error && (
         <p className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error}
-        </p>
-      )}
-      {/* อนุมัติสำเร็จแต่ LINE ส่งไม่ออก — ต้องบอกแอดมินให้ชัด ไม่งั้นจะเข้าใจว่า
-          ลูกค้าได้รับข้อความแล้ว (โควตาฟรีของ LINE คือ 300 ข้อความ/เดือน) */}
-      {linefail && (
-        <div className="rounded-md border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm">
-          <p className="font-bold text-amber-900">
-            ⚠️ อนุมัติเรียบร้อยแล้ว แต่ส่ง LINE ไม่สำเร็จ — กรุณาแจ้งลูกค้าเอง
-          </p>
-          <p className="mt-1 text-amber-800">
-            สาเหตุ:{" "}
-            {linefail === "no-line"
-              ? "คิวนี้ไม่ได้ผูก LINE (จองจากเบราว์เซอร์ ไม่ได้เปิดผ่านแอป LINE) และโปรไฟล์ talent ก็ยังไม่ได้ผูก LINE — โทรหรือทักแจ้งลูกค้าเองนะคะ"
-              : (LINE_FAIL_TEXT[linefail as LineFailReason] ?? LINE_FAIL_TEXT.failed)}
-          </p>
-          <p className="mt-1 text-xs text-amber-700">
-            การจองถูกบันทึกเป็น &quot;อนุมัติแล้ว&quot; เรียบร้อย ไม่ต้องกดซ้ำค่ะ
-          </p>
-        </div>
-      )}
-      {linesent && (
-        <p className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
-          ✓ ส่งข้อความ LINE ให้ลูกค้าเรียบร้อยแล้ว
         </p>
       )}
       {added && (
@@ -660,6 +659,32 @@ export default async function ShootDayDetailPage({
           การจอง ({bookings.length}) — ตรวจสลิปแล้วกดอนุมัติ/ปฏิเสธ
         </h2>
 
+        {linefail && !failed?.line_confirm_sent_at && (
+          <LineFailNotice
+            reason={linefail}
+            booking={
+              failed
+                ? {
+                    name: failed.nickname_th || failed.nickname || failed.full_name,
+                    phone: failed.phone,
+                    lineId: failed.line_id,
+                  }
+                : null
+            }
+            copy={failed ? copyProps(failed) : null}
+          />
+        )}
+        {linesent && (
+        <p className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          ✓ ส่งข้อความ LINE ให้ลูกค้าเรียบร้อยแล้ว
+        </p>
+      )}
+        {notified && (
+          <p className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+            ✓ บันทึกว่าแจ้งลูกค้าแล้ว
+          </p>
+        )}
+
         {focused ? (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#1D4ED8]/30 bg-[#1D4ED8]/5 p-2.5 text-sm">
             <span className="font-semibold text-[#1D4ED8]">
@@ -795,6 +820,7 @@ export default async function ShootDayDetailPage({
                         ["all", `ทั้งหมด (${bookings.length})`],
                         ["pending", `⏳ รอตรวจ (${statusCounts.pending})`],
                         ["approved", `✅ อนุมัติ (${statusCounts.approved})`],
+                        ["unsent", `🔕 ยังไม่ได้แจ้ง (${statusCounts.unsent})`],
                         ["postponed", `🔁 เลื่อนรอบ (${statusCounts.postponed})`],
                         ["rejected", `❌ ปฏิเสธ (${statusCounts.rejected})`],
                       ],
@@ -943,6 +969,14 @@ export default async function ShootDayDetailPage({
                       💬 รับทราบแล้ว{" "}
                       {formatThaiDateTime(b.line_ack_at, { year: undefined })}
                     </span>
+                  ) : isUnsent(b) ? (
+                    <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
+                      🔕 ยังไม่ได้แจ้งยืนยัน
+                    </span>
+                  ) : b.line_confirm_sent_at && b.status === "approved" && !b.line_user_id ? (
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                      ✓ แจ้งแล้ว
+                    </span>
                   ) : b.line_confirm_sent_at && b.status === "approved" ? (
                     <span
                       className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800"
@@ -1064,6 +1098,9 @@ export default async function ShootDayDetailPage({
                         📨 ส่ง LINE ยืนยันอีกครั้ง
                       </Button>
                     </form>
+                  )}
+                  {b.status === "approved" && upcoming && (
+                    <BookingCopyButton {...copyProps(b)} strong={isUnsent(b)} />
                   )}
                   {/* ขอเลื่อนเอง — คนละเรื่องกับ "ปฏิเสธ" (ไม่ผ่าน) · คืนที่นั่ง
                       เหมือนกัน แต่ไปโผล่แท็บ "คนขอเลื่อนรอบ" ให้ตามต่อได้ */}
