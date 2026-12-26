@@ -76,7 +76,9 @@ components/
 │                   # TalentFilterPanel, DangerConfirmButton, ProjectForm,
 │                   # LineLinkButton, ConsentBox, InboxUploader, BookingSearch,
 │                   # TalentThumb (กรอบรูป 3:2 แตะขยาย), TodoPanel, ApplicationList,
-│                   # CompcardBulkUpload, SuggestPicker, QuickTalentUpload ...
+│                   # CompcardBulkUpload, SuggestPicker, QuickTalentUpload,
+│                   # CompcardQueue (คิวคอมการ์ด แยกแท็บตามรอบ), DuplicateGroup (รวมใบซ้ำ),
+│                   # BookingCopyButton + LineFailNotice (คัดลอกข้อความยืนยันเมื่อ LINE ส่งไม่ได้) ...
 ├── compcard/       # CompcardStudio, CompcardGenerator (วาดการ์ดบน canvas),
 │                   # CompcardSlots, CropperModal, ConfirmStep,
 │                   # ModelPhotoStep, LegacyCompcard, AwaitingCompcard,
@@ -108,6 +110,9 @@ lib/
 ├── applications.ts           # รับ/ปฏิเสธ/กดคืนใบสมัครหลายใบ
 ├── todo.ts                   # "งานที่ต้องทำ" บน Dashboard (อ่านอย่างเดียว)
 ├── compcard-queue.ts · compcard-match.ts   # เข้าคิวรอคอมการ์ดเอง · จับคู่ชื่อไฟล์กับคน
+├── shoot-wait.ts             # ป้าย "รอถ่ายโปรไฟล์/รอคอมการ์ด/เลื่อนรอบ" ของคนที่ยังไม่มีรูป
+├── merge-talents.ts          # รวมโปรไฟล์ซ้ำ: ย้ายทุกอย่างก่อน แล้วค่อยลบใบเก่า
+├── booking-confirm.ts        # ข้อความยืนยันรอบถ่าย ใช้ร่วมกันทั้ง LINE และปุ่มคัดลอก
 ├── shrink-image.ts           # ย่อรูปในเบราว์เซอร์ก่อนส่ง (กันชนลิมิต 4.5 MB ของ Vercel)
 ├── supabase/fetch-all.ts     # อ่านตารางที่เกิน 1,000 แถว
 ├── nationality.ts            # แปลงช่องสัญชาติที่พิมพ์เอง → ไทย/อังกฤษ
@@ -161,7 +166,8 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · c
 `/admin/login` · `/admin` (Dashboard) · `/admin/talents` `[id]` `new` ·
 `/admin/projects` `[id]` `[id]/suggest` `[id]/print` `[id]/report` `new` ·
 `/admin/shoots` `[id]` · `/admin/photos` · `/admin/approvals` ·
-`/admin/compcards` (คิวรอคอมการ์ด) · `/admin/duplicates` (ตรวจข้อมูลซ้ำ)
+`/admin/compcards` (คิวรอคอมการ์ด · `?round=` วันถ่าย/`none`/`all`) · `/admin/duplicates` (ข้อมูลซ้ำ + รวมเป็นใบเดียว)
+ตัวกรองที่ใช้บ่อย: `/admin/shoots/[id]?bs=unsent` = คิวที่ยังไม่ได้แจ้งยืนยัน
 
 ### ⚙️ API (route handlers)
 | Route | ทำอะไร |
@@ -244,6 +250,7 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · c
 | `lib/casting.ts` | `isCastingClosed()` = ติ๊กปิดเอง **หรือ** เลยวันถ่าย · ห้ามเช็ค `casting_closed` ตรงๆ ในที่ที่ตัดสินว่ารับสมัครอยู่ไหม |
 | `lib/booking-ack.ts` | ข้อความของปุ่ม "รับทราบค่ะ" + ตัวอ่าน `#ref` ที่ webhook ใช้ · **ห้ามจับแค่คำว่า "รับทราบ"** — ข้อความแจ้งงาน casting ก็ขอให้ตอบคำนี้ แยกไม่ออก |
 | `lib/danger.ts` + `components/admin/DangerConfirmButton.tsx` | รหัสยืนยันชั้นที่ 2 ก่อน "ลบถาวร" ทุกจุด — ถอดออก = แอดมินเผลอลบข้อมูลจริงได้ |
+| `lib/merge-talents.ts` | **ลบแถวใน `talents` = รูป/งาน/ใบสมัคร/ความยินยอมหายตาม (cascade)** และคิวจองหลุด (`talent_id` เป็น null) → โปรไฟล์ซ้ำต้องรวมผ่าน `mergeTalents()` ห้ามลบตรงๆ · เพิ่มตารางที่ชี้มาที่ `talents` = ต้องเพิ่มการย้ายที่นี่ด้วย |
 | `lib/compcard.ts` | สเปคคอมการ์ด (ขนาด/กรอบ/สี/CTA) — แก้ที่นี่ที่เดียว ทุกใบเปลี่ยนตาม |
 | `lib/datetime.ts` | ⚠️ **ต้องใช้แทน `toLocaleString/DateString/TimeString` เสมอ** — Vercel รันเป็น UTC เคยทำเวลาเพี้ยน 7 ชม. |
 | `app/photo/[...path]/route.ts` | proxy รูปทั้งเว็บ (WebP→JPEG ให้ LINE webview เปิดได้) — พังคือรูปหายทั้งระบบ |
