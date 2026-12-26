@@ -12,6 +12,8 @@ import { verifyDangerCode } from "@/lib/danger";
 import { setPublicWeb } from "@/lib/consent-record";
 import { refreshPublicRoster } from "@/lib/public-roster-cache";
 import { getShootWaits } from "@/lib/shoot-wait";
+import { pickRound, QUEUE_BOOKINGS, type QueueBooking } from "@/lib/compcard-queue";
+import { todayTH } from "@/lib/datetime";
 
 // รูปตัวแทนของ talent สำหรับการ์ด/ลิสต์ — เลือก "รูปหลัก → หน้าตรง" ก่อนเสมอ
 // (compcard_slots.single = รูปหลัก, headshot = หน้าตรง) แล้วค่อย fallback เป็น
@@ -927,11 +929,11 @@ export async function setAwaitingCompcard(talentId: string, on: boolean) {
   return { ok: true as const };
 }
 
-// คิวหลังบ้าน: คนที่รอคอมการ์ด (รอนานสุดขึ้นก่อน) + รูปตัวแทน + มีคอมการ์ดยัง
+// คิวหลังบ้าน: คนที่รอคอมการ์ด (รอนานสุดขึ้นก่อน) + รอบถ่าย + รูปตัวแทน + มีคอมการ์ดยัง
 export async function getAwaitingCompcardTalents() {
   const { data: talents, error } = await supabase
     .from("talents")
-    .select("*")
+    .select(`*, ${QUEUE_BOOKINGS}` as "*")
     .not("compcard_awaiting_at", "is", null)
     .order("compcard_awaiting_at", { ascending: true });
   if (error) return []; // ยังไม่รัน migration 018
@@ -946,23 +948,29 @@ export async function getAwaitingCompcardTalents() {
     )
     .order("display_order", { ascending: true });
 
+  const today = todayTH();
   return talents.map((t) => {
     const mine = (photos ?? []).filter((p) => p.talent_id === t.id);
     return {
       ...t,
+      round: pickRound((t as unknown as { bookings: QueueBooking[] }).bookings, today),
       photo_path: pickPrimaryPhoto(t, mine),
       has_compcard: mine.some((p) => p.kind === "compcard"),
     };
   });
 }
 
+// นับเฉพาะคนที่มาถ่ายแล้ว = อัพได้เลย (คนที่ยังไม่ถึงวันถ่ายอยู่ในคิว แต่ไม่ใช่งานค้าง)
 export async function getAwaitingCompcardCount() {
-  const { count, error } = await supabase
+  const { data, error } = await supabase
     .from("talents")
-    .select("id", { count: "exact", head: true })
+    .select(`id, ${QUEUE_BOOKINGS}`)
     .not("compcard_awaiting_at", "is", null);
   if (error) return 0; // ยังไม่รัน migration 018
-  return count ?? 0;
+  const today = todayTH();
+  return (data as unknown as { bookings: QueueBooking[] }[]).filter(
+    (t) => pickRound(t.bookings, today).state === "shot",
+  ).length;
 }
 
 // แอดมินกด "เสร็จแล้ว / เอาออกจากคิว" — เคลียร์สถานะรอ
