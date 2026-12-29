@@ -10,10 +10,8 @@ import {
   deleteProject,
   deleteProjectRole,
   getPickerTalents,
-  getProject,
   getProjectApplications,
   getProjectRoles,
-  getProjectTalents,
   markSentToClient,
   removeTalentFromProject,
   reorderProjectTalents,
@@ -25,6 +23,7 @@ import {
   toggleClientInterestAdmin,
   updateProjectRole,
 } from "@/actions/projects";
+import { getProject, getProjectTalents } from "@/lib/project-data";
 import {
   createProjectLink,
   getProjectLinks,
@@ -70,6 +69,7 @@ import { TalentThumb } from "@/components/admin/TalentThumb";
 import { parseExtraDetails } from "@/lib/extra-details";
 import { FALLBACK_PHRASE, hasDangerCode } from "@/lib/danger";
 import { LINE_FAIL_TEXT, type LineFailReason } from "@/lib/line-messaging";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 const BASE_URL = SITE_URL;
 
@@ -155,6 +155,7 @@ export default async function ProjectDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await requireAdmin();
   const { id } = await params;
   const sp = await searchParams;
   const one = (v: string | string[] | undefined) =>
@@ -369,6 +370,11 @@ export default async function ProjectDetailPage({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {project.project_type === "influencer" && (
+            <Button asChild size="sm">
+              <Link href={`/admin/projects/${id}/campaign`}>ติดตามงาน</Link>
+            </Button>
+          )}
           <Button asChild variant="outline" size="sm">
             <Link href={`/admin/projects/${id}/print`}>🖨 สร้าง PDF</Link>
           </Button>

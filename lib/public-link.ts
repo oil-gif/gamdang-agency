@@ -23,3 +23,13 @@ export async function bumpViewCount(linkId: string, current: number) {
     .update({ view_count: current + 1 })
     .eq("id", linkId);
 }
+
+/** ลิงก์ที่เปิดดูเนื้อหาได้: ยังไม่ยกเลิก ไม่หมดอายุ และยอมรับเงื่อนไขแล้ว */
+export function isLinkOpen(link: {
+  status: string;
+  expires_at: string | null;
+  tc_accepted: boolean;
+}) {
+  if (link.status !== "active" || !link.tc_accepted) return false;
+  return !link.expires_at || new Date(link.expires_at) >= new Date();
+}

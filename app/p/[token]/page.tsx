@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import type { Metadata } from "next";
-import { getProjectTalents } from "@/actions/projects";
+import { getProjectTalents } from "@/lib/project-data";
 import { acceptProjectLinkTC } from "@/actions/public-link";
 import { InfluCard, ModelCard } from "@/components/public/TalentCards";
 import { CONTACT } from "@/lib/constants";

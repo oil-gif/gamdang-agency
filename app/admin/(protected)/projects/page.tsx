@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/table";
 import { PROJECTS_PAGE_SIZE } from "@/lib/constants";
 import { formatThaiDate } from "@/lib/datetime";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 const STATUS_LABEL: Record<string, string> = {
   draft: "Draft",
@@ -30,6 +31,7 @@ export default async function ProjectsListPage({
 }: {
   searchParams: Promise<RawParams>;
 }) {
+  await requireAdmin();
   const params = await searchParams;
   const filters: ProjectFilters = {
     q: params.q || undefined,

@@ -4,10 +4,12 @@ import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
 import { isMissingColumn } from "@/lib/db-errors";
 import { supabase } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 const LINK_TTL_DAYS = 30;
 
 export async function getProjectLinks(projectId: string) {
+  await requireAdmin();
   const { data, error } = await supabase
     .from("project_links")
     .select("*")
@@ -18,6 +20,7 @@ export async function getProjectLinks(projectId: string) {
 }
 
 export async function createProjectLink(formData: FormData) {
+  await requireAdmin();
   const projectId = String(formData.get("project_id"));
   const token = randomBytes(16).toString("base64url");
   const expiresAt = new Date(
@@ -49,6 +52,7 @@ export async function createProjectLink(formData: FormData) {
 }
 
 export async function revokeProjectLink(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const projectId = String(formData.get("project_id"));
   const { error } = await supabase
@@ -61,6 +65,7 @@ export async function revokeProjectLink(formData: FormData) {
 
 // Renew = push expiry another 30 days out and bump the counter.
 export async function renewProjectLink(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const projectId = String(formData.get("project_id"));
   const { data: link } = await supabase

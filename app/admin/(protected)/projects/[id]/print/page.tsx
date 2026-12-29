@@ -1,15 +1,13 @@
 import { Fragment } from "react";
 import Link from "next/link";
-import {
-  getProject,
-  getProjectRoles,
-  getProjectTalents,
-} from "@/actions/projects";
+import { getProjectRoles } from "@/actions/projects";
+import { getProject, getProjectTalents } from "@/lib/project-data";
 import { PrintButton } from "@/components/public/PrintButton";
 import { PrintMiniCard } from "@/components/public/TalentCards";
 
 import { CONTACT } from "@/lib/constants";
 import { formatEnDate } from "@/lib/datetime";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 // ===== แบ่งหน้า A4 =====
 //
@@ -90,6 +88,7 @@ export default async function ProjectPrintPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ roles?: string }>;
 }) {
+  await requireAdmin();
   const { id } = await params;
   const { roles: rolesParam } = await searchParams;
   // ?roles=id1,id2 — ติ๊กบทก่อนกดพิมพ์ (พี่เจ้าของเลือกไว้ 2026-09-09)

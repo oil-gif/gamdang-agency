@@ -7,6 +7,7 @@ import { TalentRowCard } from "@/components/admin/TalentRowCard";
 import { STATUS_LABEL_TH, TALENTS_PAGE_SIZE, TIER_LABEL } from "@/lib/constants";
 import { ageLabel } from "@/lib/age";
 import { formatFollowers, talentSocials, topSocial } from "@/lib/social";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 type RawParams = Record<string, string | undefined>;
 
@@ -53,6 +54,7 @@ export default async function TalentsListPage({
 }: {
   searchParams: Promise<RawParams>;
 }) {
+  await requireAdmin();
   const params = await searchParams;
   const filters = parseFilters(params);
   const page = Math.max(parseInt(params.page ?? "1", 10) || 1, 1);

@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { calculateAge } from "@/lib/age";
 import { TIER_LABEL } from "@/lib/constants";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 function socialSummary(t: {
   ig_followers: number;
@@ -32,6 +33,7 @@ function socialSummary(t: {
 }
 
 export default async function ApprovalsPage() {
+  await requireAdmin();
   const talents = await getPendingTalents();
 
   return (

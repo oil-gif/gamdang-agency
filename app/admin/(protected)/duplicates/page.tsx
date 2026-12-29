@@ -6,6 +6,7 @@ import {
 } from "@/actions/talents";
 import { DuplicateGroup } from "@/components/admin/DuplicateGroup";
 import { FALLBACK_PHRASE, hasDangerCode } from "@/lib/danger";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 // ตรวจข้อมูลซ้ำซ้อน — คนเดิมสมัครหลายรอบ (มักเพราะไม่ได้เชื่อม LINE
 // เลยไม่รู้ว่ามีโปรไฟล์อยู่แล้ว) · เกณฑ์: ชื่อเล่น + วันเกิด ตรงกัน
@@ -14,6 +15,7 @@ export default async function DuplicatesPage({
 }: {
   searchParams: Promise<{ error?: string; merged?: string }>;
 }) {
+  await requireAdmin();
   const { error, merged } = await searchParams;
   const [groups, unlinked] = await Promise.all([
     getDuplicateTalents(),

@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { ProjectForm } from "@/components/admin/ProjectForm";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 export default async function NewProjectPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  await requireAdmin();
   const { error } = await searchParams;
 
   return (

@@ -10,10 +10,12 @@ import {
   pushLineMessage,
 } from "@/lib/line-messaging";
 import { supabase } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 // แอดมินกด "แจ้งงานทาง LINE" — push Flex ไปหา talent ที่ผูก LINE แล้ว
 // (ปุ่มในการ์ดเป็น postback ตอบกลับผ่าน /api/line/webhook)
 export async function notifyTalentViaLine(formData: FormData) {
+  await requireAdmin();
   const ptId = String(formData.get("pt_id"));
 
   const { data: pt } = await supabase
@@ -61,6 +63,7 @@ export async function notifyTalentViaLine(formData: FormData) {
 
 // แอดมินกด "🎉 ส่ง Job Confirmed" (หลังลูกค้าคอนเฟิร์ม) — push Flex ยืนยันงาน
 export async function sendJobConfirmed(formData: FormData) {
+  await requireAdmin();
   const ptId = String(formData.get("pt_id"));
 
   const { data: pt } = await supabase
@@ -97,6 +100,7 @@ export async function sendJobConfirmed(formData: FormData) {
 
 // แอดมินกดคัดลอกข้อความ (สำหรับคนไม่ผูก LINE) — mark ว่าแจ้งแล้ว
 export async function markJobNotified(ptId: string) {
+  await requireAdmin();
   const { data: pt } = await supabase
     .from("project_talents")
     .select("id, project_id, talent_response")

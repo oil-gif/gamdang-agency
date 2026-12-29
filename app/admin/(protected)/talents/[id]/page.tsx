@@ -13,6 +13,7 @@ import { TalentPhotos } from "@/components/talent/TalentPhotos";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DangerConfirmButton } from "@/components/admin/DangerConfirmButton";
 import { FALLBACK_PHRASE, hasDangerCode } from "@/lib/danger";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 export default async function EditTalentPage({
   params,
@@ -21,6 +22,7 @@ export default async function EditTalentPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string; from?: string; saved?: string }>;
 }) {
+  await requireAdmin();
   const { id } = await params;
   const { error, from, saved } = await searchParams;
   const [talent, summary] = await Promise.all([

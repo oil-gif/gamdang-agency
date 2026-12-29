@@ -7,6 +7,7 @@ import {
   type SubmissionPost,
 } from "@/lib/social-posts";
 import { fetchYoutubeStats } from "@/lib/youtube-stats";
+import { isMissingTable, recordPostStats } from "@/lib/campaign-data";
 import { redirect } from "next/navigation";
 import { verifySubmitToken } from "@/lib/auth/talent-session";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@/lib/line-messaging";
 import { SITE_URL } from "@/lib/site";
 import { supabase } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 const MAX_POSTS = 8; // โพสต์ได้สูงสุด 8 ช่องทาง/แคมเปญ
 const MAX_LINKS = 5;
@@ -126,6 +128,7 @@ export async function saveSubmission(formData: FormData) {
     })
     .eq("id", pt.id);
   if (error) throw new Error(error.message);
+  await recordPostStats(pt.id, posts); // ยอดของวันนี้ ไว้วาดกราฟรายวัน
 
   // งาน model: sync ผลงาน/คลิปเข้า record ของ talent ด้วย (เก็บถาวรในระบบ
   // เห็นในหน้า talent หลังบ้าน) — อัพเดตเฉพาะค่าที่ส่งมา ไม่ล้างของเดิม
@@ -138,12 +141,63 @@ export async function saveSubmission(formData: FormData) {
   }
 
   revalidatePath(`/admin/projects/${pt.project_id}`);
+  revalidatePath(`/admin/projects/${pt.project_id}/campaign`);
   // คงโหมด "แอดมินกรอกแทน" ไว้หลัง save เพื่อให้ยังเห็นปุ่มกลับหลังบ้าน
   redirect(`/submit/${token}?saved=1${fromAdminQS}`);
 }
 
+// Influencer ส่งดราฟต์ให้ตรวจก่อนโพสต์จริง — auth ด้วย submit token ใบเดียวกัน
+export async function saveDraft(formData: FormData) {
+  const token = String(formData.get("token"));
+  const verified = await verifySubmitToken(token);
+  if (!verified) redirect("/submit/expired");
+  const from = formData.get("from") === "admin" ? "&from=admin" : "";
+  const fail = (msg: string): never =>
+    redirect(`/submit/${token}?error=${encodeURIComponent(msg)}${from}`);
+
+  const raw = String(formData.get("draft_url") ?? "").trim();
+  let url = "";
+  try {
+    url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).href;
+  } catch {
+    // ปล่อยว่าง → แจ้งด้านล่าง
+  }
+  if (!raw || !url.includes(".") || url.length > 2000)
+    fail("กรุณาใส่ลิงก์ดราฟต์ให้ถูกต้องค่ะ");
+
+  const { data: pt } = await supabase
+    .from("project_talents")
+    .select("id, project_id")
+    .eq("id", verified.projectTalentId)
+    .maybeSingle();
+  if (!pt) redirect("/submit/expired");
+
+  const { data: work } = await supabase
+    .from("campaign_work")
+    .select("draft_approved_at")
+    .eq("project_talent_id", pt.id)
+    .maybeSingle();
+  if (work?.draft_approved_at) fail("ดราฟต์ผ่านแล้ว โพสต์ได้เลยค่ะ");
+
+  const now = new Date().toISOString();
+  const { error } = await supabase.from("campaign_work").upsert({
+    project_talent_id: pt.id,
+    draft_url: url,
+    draft_sent_at: now,
+    draft_note: null,
+    updated_at: now,
+  });
+  if (error) {
+    if (!isMissingTable(error)) console.error("saveDraft", error.message);
+    fail("บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้งค่ะ");
+  }
+  revalidatePath(`/admin/projects/${pt.project_id}/campaign`);
+  redirect(`/submit/${token}?draft=1${from}`);
+}
+
 // แอดมินกด "ขอส่งงานทาง LINE" — push Flex พร้อมปุ่มเปิดฟอร์มส่งงาน
 export async function requestSubmissionViaLine(formData: FormData) {
+  await requireAdmin();
   const ptId = String(formData.get("pt_id"));
   const submitUrl = String(formData.get("submit_url"));
 

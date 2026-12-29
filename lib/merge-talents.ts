@@ -1,4 +1,5 @@
 import "server-only";
+import { moveCampaignRows } from "@/lib/campaign-data";
 import { supabase } from "@/lib/supabase/server";
 
 // รวมโปรไฟล์ซ้ำเป็นใบเดียว (หน้า /admin/duplicates) — ย้ายรูป ใบสมัคร งาน คิวจอง
@@ -114,6 +115,8 @@ export async function mergeTalents(keepId: string, oldId: string) {
       )
         extra.status = r.status;
       await update(table, same.id, extra);
+      // ค่าตัว/ดราฟต์/ยอดรายวันผูกกับแถวงาน จะหายตามแถวที่ลบ
+      if (table === "project_talents") await moveCampaignRows(r.id, same.id);
     }
   }
   for (const b of bookings) await update("shoot_bookings", b.id, { talent_id: keepId });

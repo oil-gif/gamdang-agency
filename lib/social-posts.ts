@@ -125,11 +125,15 @@ export function sumEngagement(posts: SubmissionPost[]): EngagementTotals {
     t.shares += p.shares ?? 0;
     t.saves += p.saves ?? 0;
   }
+  const engaged = (p: SubmissionPost) =>
+    (p.likes ?? 0) + (p.comments ?? 0) + (p.shares ?? 0) + (p.saves ?? 0);
   const engagement = t.likes + t.comments + t.shares + t.saves;
+  // ER คิดเฉพาะโพสต์ที่รู้ยอดวิว ไม่งั้นไลก์ของโพสต์ที่ไม่มีวิวจะดัน ER สูงเกินจริง
+  const withViews = posts.reduce((s, p) => s + (p.views ? engaged(p) : 0), 0);
   return {
     ...t,
     engagement,
-    rate: t.views > 0 ? (engagement / t.views) * 100 : null,
+    rate: t.views > 0 ? (withViews / t.views) * 100 : null,
   };
 }
 

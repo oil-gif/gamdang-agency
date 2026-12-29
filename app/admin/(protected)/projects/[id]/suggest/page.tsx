@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { addSuggestedTalents, getProject, getProjectRoles } from "@/actions/projects";
+import { addSuggestedTalents, getProjectRoles } from "@/actions/projects";
+import { getProject } from "@/lib/project-data";
 import { SuggestPicker } from "@/components/admin/SuggestPicker";
 import { Button } from "@/components/ui/button";
 import { ETHNICITIES } from "@/lib/constants";
@@ -11,6 +12,7 @@ import {
   type Gender,
 } from "@/lib/role-criteria";
 import { getSuggestions, type SuggestFilter } from "@/lib/suggest";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 const GENDERS: [Gender, string][] = [
   ["female", "หญิง"],
@@ -28,6 +30,7 @@ export default async function SuggestPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await requireAdmin();
   const { id } = await params;
   const sp = await searchParams;
   const many = (k: string) => [sp[k] ?? []].flat();

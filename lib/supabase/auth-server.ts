@@ -1,4 +1,6 @@
 import "server-only";
+import { cache } from "react";
+import { redirect } from "next/navigation";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
@@ -41,7 +43,8 @@ export async function createAdminAuthClient() {
 // true ถ้า request นี้มาจากแอดมินที่ล็อกอินแล้ว (Supabase Auth) — ใช้ใน
 // route ที่ปกติเช็คสิทธิ์เจ้าของ talent เพื่อให้แอดมินอัพ/บันทึกแทนได้เสมอ
 // (เผื่อเบราว์เซอร์แอดมินมี talent session ค้างจากการทดสอบ)
-export async function isAdminAuthed(): Promise<boolean> {
+// cache = หน้าเดียวเรียกหลายครั้ง ถาม Supabase แค่ครั้งเดียว (ต่อ 1 request)
+export const isAdminAuthed = cache(async (): Promise<boolean> => {
   try {
     const supabase = await createAdminAuthClient();
     const {
@@ -51,4 +54,14 @@ export async function isAdminAuthed(): Promise<boolean> {
   } catch {
     return false;
   }
+});
+
+/**
+ * บรรทัดแรกของ Server Action ทุกตัวที่เป็นของแอดมิน
+ *
+ * layout ของ /admin กันได้แค่ "การเปิดหน้า" — Server Action ถูกเรียกตรงๆ ได้
+ * โดยไม่ผ่าน layout จึงต้องเช็คในตัวเองทุกตัว
+ */
+export async function requireAdmin(): Promise<void> {
+  if (!(await isAdminAuthed())) redirect("/admin/login");
 }

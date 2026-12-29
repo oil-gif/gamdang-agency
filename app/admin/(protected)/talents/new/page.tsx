@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { TalentForm } from "@/components/talent/TalentForm";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 export default async function NewTalentPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  await requireAdmin();
   const { error } = await searchParams;
 
   return (

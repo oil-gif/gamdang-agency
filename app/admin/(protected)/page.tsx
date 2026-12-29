@@ -21,12 +21,14 @@ import { DangerConfirmButton } from "@/components/admin/DangerConfirmButton";
 import { FALLBACK_PHRASE, hasDangerCode } from "@/lib/danger";
 import { getLineQuotas, QUOTA_WARN_AT } from "@/lib/line-quota";
 import { getTodo } from "@/lib/todo";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 export default async function AdminDashboardPage({
   searchParams,
 }: {
   searchParams: Promise<{ closed?: string }>;
 }) {
+  await requireAdmin();
   const { closed } = await searchParams;
   const [
     talentCounts,

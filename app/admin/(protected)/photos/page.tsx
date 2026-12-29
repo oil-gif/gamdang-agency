@@ -6,10 +6,12 @@ import {
 import { InboxUploader } from "@/components/admin/InboxUploader";
 import { TalentCombobox } from "@/components/admin/TalentCombobox";
 import { Button } from "@/components/ui/button";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 // Photo Inbox: อัพรูปเป็น batch แล้วค่อยกดมอบหมายทีละรูปว่าเป็นรูป
 // Gallery/Comp Card ของ talent คนไหน (ค้นหาด้วย combobox — รองรับหมื่นคน)
 export default async function PhotosInboxPage() {
+  await requireAdmin();
   const photos = await getInboxPhotos();
 
   return (

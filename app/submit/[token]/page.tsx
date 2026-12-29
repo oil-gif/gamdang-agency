@@ -4,11 +4,14 @@ import {
   parseSubmissionPosts,
   postsFromLegacyLinks,
 } from "@/lib/social-posts";
+import { DraftForm } from "@/components/talent/DraftForm";
 import { saveSubmission } from "@/actions/submission";
+import { needsDraft } from "@/lib/campaign";
+import { getWorks } from "@/lib/campaign-data";
 import { CastingPhotoUploader } from "@/components/talent/CastingPhotoUploader";
 import { verifySubmitToken } from "@/lib/auth/talent-session";
 import { supabase } from "@/lib/supabase/server";
-import { formatThaiDateTime } from "@/lib/datetime";
+import { formatThaiDate, formatThaiDateTime } from "@/lib/datetime";
 
 export const metadata: Metadata = {
   title: "ส่งข้อมูล/ผลงาน — GAMDANG AGENCY",
@@ -42,10 +45,10 @@ export default async function SubmitWorkPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ error?: string; saved?: string; from?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string; from?: string; draft?: string }>;
 }) {
   const { token } = await params;
-  const { error, saved, from } = await searchParams;
+  const { error, saved, from, draft } = await searchParams;
   const fromAdmin = from === "admin";
   const verified = await verifySubmitToken(token);
 
@@ -105,9 +108,83 @@ export default async function SubmitWorkPage({
     parseSubmissionPosts(pt.submission_posts).length > 0
       ? parseSubmissionPosts(pt.submission_posts)
       : postsFromLegacyLinks(pt.submission_links);
+  // งานที่ต้องส่งดราฟต์ก่อน (แอดมินตั้งวันส่งดราฟต์ไว้) — ยังไม่ผ่าน = โชว์แค่ช่องดราฟต์
+  const work = isModel ? null : ((await getWorks([pt.id])).works.get(pt.id) ?? null);
+  const inDraft =
+    !!work && needsDraft(work) && !work.draft_approved_at && existingPosts.length === 0;
   const existingIntro: string =
     pt.intro_video_url || talent?.intro_video_url || "";
   const extraPhotos: string[] = pt.extra_photo_paths ?? [];
+
+  const postForm = (
+    <form action={saveSubmission} className="mt-5 space-y-3">
+      <input type="hidden" name="token" value={token} />
+      {fromAdmin && <input type="hidden" name="from" value="admin" />}
+
+      {isModel && (
+        <div className="space-y-1">
+          <label
+            htmlFor="intro_video"
+            className="text-xs font-medium text-neutral-500"
+          >
+            ลิงก์คลิปแนะนำตัว (TikTok / YouTube / Google Drive)
+          </label>
+          <input
+            id="intro_video"
+            name="intro_video"
+            type="url"
+            inputMode="url"
+            placeholder="https://..."
+            defaultValue={existingIntro}
+            className="h-11 w-full rounded-xl border border-neutral-300 px-3 text-sm outline-none transition focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20"
+          />
+        </div>
+      )}
+
+      {!isModel && <PostLinksForm initial={existingPosts} />}
+
+      {isModel &&
+        Array.from({ length: MAX_LINKS }).map((_, i) => (
+        <div key={i} className="space-y-1">
+          <label
+            htmlFor={`link_${i}`}
+            className="text-xs font-medium text-neutral-500"
+          >
+            {isModel ? "ลิงก์ผลงานที่เคยทำ" : "ลิงก์ผลงานที่"} {i + 1}
+            {isModel ? " (ถ้ามี)" : i === 0 ? " *" : " (ถ้ามี)"}
+          </label>
+          <input
+            id={`link_${i}`}
+            name={`link_${i}`}
+            type="url"
+            inputMode="url"
+            placeholder="https://..."
+            defaultValue={existing[i] ?? ""}
+            required={!isModel && i === 0 && existing.length === 0}
+            className="h-11 w-full rounded-xl border border-neutral-300 px-3 text-sm outline-none transition focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20"
+          />
+        </div>
+        ))}
+      <div className="space-y-1">
+        <label htmlFor="note" className="text-xs font-medium text-neutral-500">
+          โน้ตถึงทีมงาน (ถ้ามี)
+        </label>
+        <textarea
+          id="note"
+          name="note"
+          rows={2}
+          defaultValue={pt.submission_note ?? ""}
+          className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none transition focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20"
+        />
+      </div>
+      <button
+        type="submit"
+        className="h-12 w-full rounded-full bg-gradient-to-r from-[#1D4ED8] to-[#B82233] font-semibold text-white shadow-sm transition hover:opacity-95"
+      >
+        {isModel ? "บันทึกข้อมูล Casting 📤" : "บันทึกผลงาน 📤"}
+      </button>
+    </form>
+  );
 
   return (
     <Shell
@@ -129,7 +206,9 @@ export default async function SubmitWorkPage({
       <p className="mt-1 text-sm text-neutral-500">
         {isModel
           ? "รบกวนส่งข้อมูลเพิ่มเติมเพื่อเสนอลูกค้าค่ะ: รูปเพิ่ม 3 รูป, ลิงก์ผลงานที่เคยทำ และคลิปแนะนำตัว"
-          : "แนบลิงก์โพสต์ที่ลงให้งานนี้ แยกตามช่องทางค่ะ — ใส่ยอดด้วยก็ดี แต่ไม่ใส่ก็ได้ ทีมงานจะเติมให้เองค่ะ 🙏"}
+          : inDraft
+            ? "ส่งดราฟต์ให้ทีมงานตรวจก่อนนะคะ ผ่านแล้วค่อยโพสต์จริงค่ะ"
+            : "แนบลิงก์โพสต์ที่ลงให้งานนี้ แยกตามช่องทางค่ะ — ใส่ยอดด้วยก็ดี แต่ไม่ใส่ก็ได้ ทีมงานจะเติมให้เองค่ะ 🙏"}
       </p>
 
       {saved && (
@@ -153,73 +232,26 @@ export default async function SubmitWorkPage({
         </div>
       )}
 
-      <form action={saveSubmission} className="mt-5 space-y-3">
-        <input type="hidden" name="token" value={token} />
-        {fromAdmin && <input type="hidden" name="from" value="admin" />}
+      {work && inDraft && (
+        <DraftForm token={token} work={work} fromAdmin={fromAdmin} justSent={draft === "1"} />
+      )}
+      {work?.draft_approved_at && existingPosts.length === 0 && (
+        <p className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
+          ✓ ดราฟต์ผ่านแล้ว โพสต์ได้เลยค่ะ
+          {work.post_due && ` ภายใน ${formatThaiDate(work.post_due)}`}
+        </p>
+      )}
 
-        {isModel && (
-          <div className="space-y-1">
-            <label
-              htmlFor="intro_video"
-              className="text-xs font-medium text-neutral-500"
-            >
-              ลิงก์คลิปแนะนำตัว (TikTok / YouTube / Google Drive)
-            </label>
-            <input
-              id="intro_video"
-              name="intro_video"
-              type="url"
-              inputMode="url"
-              placeholder="https://..."
-              defaultValue={existingIntro}
-              className="h-11 w-full rounded-xl border border-neutral-300 px-3 text-sm outline-none transition focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20"
-            />
-          </div>
-        )}
-
-        {!isModel && <PostLinksForm initial={existingPosts} />}
-
-        {isModel &&
-          Array.from({ length: MAX_LINKS }).map((_, i) => (
-          <div key={i} className="space-y-1">
-            <label
-              htmlFor={`link_${i}`}
-              className="text-xs font-medium text-neutral-500"
-            >
-              {isModel ? "ลิงก์ผลงานที่เคยทำ" : "ลิงก์ผลงานที่"} {i + 1}
-              {isModel ? " (ถ้ามี)" : i === 0 ? " *" : " (ถ้ามี)"}
-            </label>
-            <input
-              id={`link_${i}`}
-              name={`link_${i}`}
-              type="url"
-              inputMode="url"
-              placeholder="https://..."
-              defaultValue={existing[i] ?? ""}
-              required={!isModel && i === 0 && existing.length === 0}
-              className="h-11 w-full rounded-xl border border-neutral-300 px-3 text-sm outline-none transition focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20"
-            />
-          </div>
-          ))}
-        <div className="space-y-1">
-          <label htmlFor="note" className="text-xs font-medium text-neutral-500">
-            โน้ตถึงทีมงาน (ถ้ามี)
-          </label>
-          <textarea
-            id="note"
-            name="note"
-            rows={2}
-            defaultValue={pt.submission_note ?? ""}
-            className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none transition focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20"
-          />
-        </div>
-        <button
-          type="submit"
-          className="h-12 w-full rounded-full bg-gradient-to-r from-[#1D4ED8] to-[#B82233] font-semibold text-white shadow-sm transition hover:opacity-95"
-        >
-          {isModel ? "บันทึกข้อมูล Casting 📤" : "บันทึกผลงาน 📤"}
-        </button>
-      </form>
+      {inDraft ? (
+        <details className="mt-5 border-t border-neutral-200 pt-4">
+          <summary className="cursor-pointer text-sm font-medium text-neutral-600">
+            โพสต์ไปแล้ว? ส่งลิงก์โพสต์ที่นี่
+          </summary>
+          {postForm}
+        </details>
+      ) : (
+        postForm
+      )}
 
       {pt.submitted_at && (
         <p className="mt-3 text-center text-xs text-neutral-400">

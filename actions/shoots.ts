@@ -15,12 +15,13 @@ import {
   type LineFailReason,
 } from "@/lib/line-messaging";
 import { queueForCompcard, unqueueForCompcard } from "@/lib/compcard-queue";
-import { isAdminAuthed } from "@/lib/supabase/auth-server";
+import { isAdminAuthed, requireAdmin } from "@/lib/supabase/auth-server";
 import { supabase } from "@/lib/supabase/server";
 
 // ===== รอบถ่าย (shooting days) =====
 
 export async function getShootDays() {
+  await requireAdmin();
   const { data: days, error } = await supabase
     .from("shoot_days")
     .select("*")
@@ -50,6 +51,7 @@ export async function getShootDays() {
 }
 
 export async function getShootDay(id: string) {
+  await requireAdmin();
   const { data, error } = await supabase
     .from("shoot_days")
     .select("*")
@@ -86,6 +88,7 @@ function backToDay(
 }
 
 export async function getShootBookings(dayId: string) {
+  await requireAdmin();
   // ดึงวันเกิด/ส่วนสูงจากโปรไฟล์ Talent มาด้วย (ถ้าคิวนี้ผูกโปรไฟล์แล้ว)
   //
   // ⚠️ `shoot_bookings.dob` คือสำเนาที่ผู้ปกครองกรอกตอนจอง — แก้ไม่ได้จากหลังบ้าน
@@ -106,6 +109,7 @@ export async function getShootBookings(dayId: string) {
 // ใช้ใน layout ของแอดมินทุกหน้า — อ่านแบบกันพัง ถ้าตารางยังไม่ถูก migrate
 // (007) ให้คืน 0 แทนที่จะทำทั้งแอดมินล่ม
 export async function getBookingPendingCount() {
+  await requireAdmin();
   try {
     const { count, error } = await supabase
       .from("shoot_bookings")
@@ -125,6 +129,7 @@ function str(formData: FormData, key: string) {
 }
 
 export async function createShootDay(formData: FormData) {
+  await requireAdmin();
   const shootDate = str(formData, "shoot_date");
   if (!shootDate) {
     redirect(`/admin/shoots?error=${encodeURIComponent("กรุณาเลือกวันที่")}`);
@@ -144,6 +149,7 @@ export async function createShootDay(formData: FormData) {
 }
 
 export async function saveShootDay(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const shootDate = str(formData, "shoot_date");
   if (!shootDate) {
@@ -167,6 +173,7 @@ export async function saveShootDay(formData: FormData) {
 
 // เปิด/ปิดห้อง (photo|video) รายชั่วโมง
 export async function toggleShootSlot(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const hour = String(formData.get("hour"));
   const room = String(formData.get("room")); // photo | video
@@ -197,6 +204,7 @@ export async function toggleShootSlot(formData: FormData) {
 }
 
 export async function deleteShootDay(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   // ⚠️ กู้คืนไม่ได้ (ลบการจองทั้งรอบ + สลิป) — ต้องผ่านรหัสยืนยันชั้นที่ 2
   if (!verifyDangerCode(String(formData.get("danger_code") ?? ""))) {
@@ -239,6 +247,7 @@ function nameKey(v: string | null | undefined) {
 }
 
 export async function getPostponedBookings() {
+  await requireAdmin();
   const { data: postponed, error } = await supabase
     .from("shoot_bookings")
     .select(
@@ -303,6 +312,7 @@ export async function getPostponedBookings() {
 // รอบที่ย้ายไปได้: ยังไม่ผ่านวัน · รวมรอบที่ยังไม่เปิดจอง (draft) ด้วย
 // เพื่อให้แอดมินจองที่ให้คนที่เลื่อนไว้ก่อนเปิดจองสาธารณะ
 export async function getRescheduleTargets() {
+  await requireAdmin();
   const today = new Date().toISOString().slice(0, 10);
   const { data: days } = await supabase
     .from("shoot_days")
@@ -353,6 +363,7 @@ const RESCHEDULE_ERRORS: Record<string, string> = {
 // ฟอร์มในแผง "ลงรอบใหม่" หน้า /admin/shoots
 // intent=save → บันทึกข้อมูลติดต่ออย่างเดียว · intent=move → บันทึก + ย้ายรอบ
 export async function rescheduleBooking(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const intent = String(formData.get("intent") ?? "save");
   const s = (k: string) => str(formData, k);
@@ -446,6 +457,7 @@ export async function rescheduleBooking(formData: FormData) {
 
 // ===== ตรวจสลิป: approve / reject (สลับกลับได้) =====
 export async function setBookingStatus(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const dayId = String(formData.get("day_id"));
   const status = String(formData.get("status"));
@@ -496,6 +508,7 @@ export async function setBookingStatus(formData: FormData) {
 
 // ผู้รับ + ข้อความยืนยันรอบถ่าย (ตัวข้อความอยู่ใน lib/booking-confirm.ts)
 export async function buildBookingConfirmText(bookingId: string) {
+  await requireAdmin();
   const { data: b } = await supabase
     .from("shoot_bookings")
     // `*` ไม่ระบุชื่อคอลัมน์ — rescheduled_from_* มาจาก migration 029 ถ้าระบุชื่อ
@@ -582,6 +595,7 @@ async function sendBookingConfirmedLine(bookingId: string): Promise<LineSendResu
 
 // ปุ่ม "ส่ง LINE ยืนยันอีกครั้ง" ในหลังบ้าน (เผื่อส่งซ้ำ/ส่งย้อนหลัง)
 export async function resendBookingConfirmLine(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const dayId = String(formData.get("day_id"));
   // ใช้ตัวส่งเดียวกับตอนอนุมัติ — ได้ปุ่มรับทราบ + บันทึกเวลาส่งเหมือนกัน
@@ -626,6 +640,7 @@ export async function markBookingNotified(formData: FormData) {
 // — ใช้ RPC ตัวเดียวกับหน้าจองสาธารณะ จึงเช็คที่นั่งเต็ม + กันจองชนเหมือนกัน
 // — ไม่ต้องแนบสลิป (ถือว่าแอดมินตรวจการจ่ายเงินมาแล้ว) → ตั้งเป็น approved เลย
 export async function createBookingAsAdmin(formData: FormData) {
+  await requireAdmin();
   const dayId = String(formData.get("day_id"));
   const s = (k: string) => {
     const v = formData.get(k);
@@ -721,6 +736,7 @@ export async function createBookingAsAdmin(formData: FormData) {
 // ย้ายรอบเวลา / เปลี่ยนแพ็กเกจของการจองที่มีอยู่ (ลูกค้าขอเลื่อน)
 // — เช็คที่นั่งปลายทางก่อนย้าย (ไม่นับตัวเองซ้ำ) และเช็คว่ารอบนั้นเปิดอยู่
 export async function moveBooking(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const dayId = String(formData.get("day_id"));
   const toHour = String(formData.get("hour") ?? "");
@@ -790,6 +806,7 @@ export async function moveBooking(formData: FormData) {
 // ลบการจองรายคน (เช่น รายการที่แอดมินสร้างไว้เทส) — คืนที่นั่งให้รอบนั้นด้วย
 // ⚠️ กู้คืนไม่ได้ → ต้องผ่านรหัสยืนยันชั้นที่ 2
 export async function deleteBooking(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const dayId = String(formData.get("day_id"));
   if (!verifyDangerCode(String(formData.get("danger_code") ?? ""))) {
@@ -819,6 +836,7 @@ export async function deleteBooking(formData: FormData) {
 
 // signed URL ดูสลิป (bucket ส่วนตัว) — อายุ 1 ชม.
 export async function getSlipUrl(path: string) {
+  await requireAdmin();
   const { data } = await supabase.storage
     .from("booking-slips")
     .createSignedUrl(path, 3600);
@@ -828,6 +846,7 @@ export async function getSlipUrl(path: string) {
 // ค้นหาการจองข้ามทุกรอบ: ชื่อ / ชื่อเล่น / เบอร์โทร / รหัส talent ที่ผูกไว้
 // — ไว้ตามหาคิวตอนแก้ไขหรือเช็คอินหน้างาน (จำกัด 20 รายการ)
 export async function searchBookings(q: string) {
+  await requireAdmin();
   const term = q.trim().replace(/[%,]/g, "");
   if (!term) return [];
 
@@ -861,6 +880,7 @@ export async function searchBookings(q: string) {
 
 // ===== เช็คชื่อหน้างานวันถ่าย (Photoshoot Overview) =====
 export async function setBookingArrival(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const dayId = String(formData.get("day_id"));
   const arrived = formData.get("arrived") === "1";
@@ -889,6 +909,7 @@ export async function setBookingArrival(formData: FormData) {
 // ชื่อ/ชื่อเล่น/เบอร์/ส่วนสูง/น้ำหนัก) แล้วผูก booking → talent
 // จากนั้นแอดมินใช้ปุ่ม "สร้างลิงก์เชื่อม LINE" ในหน้า talent ต่อได้เลย
 export async function createTalentFromBooking(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const dayId = String(formData.get("day_id"));
 

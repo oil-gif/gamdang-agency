@@ -1,159 +1,103 @@
 import { PlatformTag } from "@/components/report/PlatformTag";
+import { niceMax } from "@/lib/campaign";
+import { formatThaiDate } from "@/lib/datetime";
 import { formatCount, platformColor } from "@/lib/social-posts";
 
-// กราฟสรุปแคมเปญสำหรับรายงานลูกค้า — วาดด้วย SVG ล้วน ไม่ใช้ไลบรารีกราฟ
-//
-// ทำไมไม่ใช้ Recharts/Chart.js: รายงานนี้ต้อง "Save as PDF" ได้ด้วย
-// ไลบรารีพวกนั้นวาดบน canvas หรือรอ JS ทำงาน → พิมพ์ออกมาเบลอ/หายทั้งกราฟ
-// SVG คมทุกขนาด พิมพ์ได้ตรงๆ และไม่เพิ่มขนาดหน้าเว็บเลย
-//
-// ⚠️ ต้องใส่ printColorAdjust: "exact" ทุกชิ้นที่มีสีพื้น ไม่งั้นเบราว์เซอร์
-// ตัดสีทิ้งตอนพิมพ์ กราฟจะกลายเป็นสีขาวล้วน
-
-const exact = {
+// กราฟในรายงานลูกค้า — วาดด้วย SVG/HTML ล้วน ไม่ใช้ไลบรารีกราฟ
+// เพราะต้อง "Save as PDF" ได้: ไลบรารีที่วาดบน canvas พิมพ์แล้วเบลอหรือหาย
+// ⚠️ ทุกชิ้นที่มีสีพื้นต้องใส่ printColorAdjust: "exact" ไม่งั้นพิมพ์ออกมาขาว
+export const exact = {
   WebkitPrintColorAdjust: "exact",
   printColorAdjust: "exact",
 } as const;
 
-export type Slice = { key: string; value: number };
-
-/** โดนัทสัดส่วนยอดวิวแยกช่องทาง — ใช้ stroke-dasharray ไม่ต้องคำนวณ path arc */
-export function DonutChart({
-  slices,
-  size = 132,
-  thickness = 22,
-  centerLabel,
-  centerValue,
-}: {
-  slices: Slice[];
-  size?: number;
-  thickness?: number;
-  centerLabel: string;
-  centerValue: string;
-}) {
-  const total = slices.reduce((s, x) => s + x.value, 0);
-  const r = (size - thickness) / 2;
-  const c = 2 * Math.PI * r;
-  let offset = 0;
+/** ยอดวิวสะสมรายวัน — ต้องมีอย่างน้อย 2 วัน */
+export function DailyChart({ rows }: { rows: { day: string; views: number }[] }) {
+  const W = 560;
+  const H = 210;
+  const [left, right, top, bottom] = [62, 26, 14, 32];
+  const t = rows.map((r) => Date.parse(r.day));
+  const span = t[t.length - 1] - t[0];
+  const max = niceMax(Math.max(...rows.map((r) => r.views)));
+  const x = (i: number) => left + ((t[i] - t[0]) / span) * (W - left - right);
+  const y = (v: number) => H - bottom - (v / max) * (H - top - bottom);
+  const line = rows
+    .map((r, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(r.views).toFixed(1)}`)
+    .join("");
+  const last = rows.length - 1;
+  // ป้ายวันที่: หัว ท้าย และกลางถ้าไม่ชนกัน
+  const middle = rows
+    .map((_, i) => i)
+    .filter((i) => x(i) > left + 90 && x(i) < W - right - 90)
+    .sort((a, b) => Math.abs(x(a) - W / 2) - Math.abs(x(b) - W / 2))[0];
+  const labels = [0, ...(middle === undefined ? [] : [middle]), last];
+  const day = (d: string) => formatThaiDate(d, { year: undefined });
 
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img">
-      <g transform={`rotate(-90 ${size / 2} ${size / 2})`}>
-        {/* วงพื้นหลัง — เผื่อกรณียอดเป็น 0 ทั้งหมด จะได้ไม่โล่ง */}
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke="#F1F5F9"
-          strokeWidth={thickness}
-          style={exact}
-        />
-        {total > 0 &&
-          slices.map((s) => {
-            const len = (s.value / total) * c;
-            const el = (
-              <circle
-                key={s.key}
-                cx={size / 2}
-                cy={size / 2}
-                r={r}
-                fill="none"
-                stroke={platformColor(s.key)}
-                strokeWidth={thickness}
-                strokeDasharray={`${len} ${c - len}`}
-                strokeDashoffset={-offset}
-                style={exact}
-              />
-            );
-            offset += len;
-            return el;
-          })}
-      </g>
-      <text
-        x="50%"
-        y="47%"
-        textAnchor="middle"
-        className="fill-neutral-800"
-        style={{ fontSize: 19, fontWeight: 800 }}
-      >
-        {centerValue}
-      </text>
-      <text
-        x="50%"
-        y="62%"
-        textAnchor="middle"
-        className="fill-neutral-400"
-        style={{ fontSize: 9, letterSpacing: 0.6 }}
-      >
-        {centerLabel}
-      </text>
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      className="h-auto w-full"
+      role="img"
+      aria-label={`ยอดวิวสะสม ${day(rows[0].day)} ถึง ${day(rows[last].day)}`}
+    >
+      {[0, max / 2, max].map((v) => (
+        <g key={v}>
+          <line x1={left} x2={W - right} y1={y(v)} y2={y(v)} stroke="#E5E7EB" />
+          <text x={left - 8} y={y(v) + 4} textAnchor="end" className="text-[20px] sm:text-[13px]" fill="#6B7280">
+            {formatCount(v)}
+          </text>
+        </g>
+      ))}
+      <path d={`${line}L${x(last)} ${y(0)}L${x(0)} ${y(0)}Z`} fill="#1D4ED8" opacity={0.08} style={exact} />
+      <path d={line} fill="none" stroke="#1D4ED8" strokeWidth={2.5} strokeLinejoin="round" />
+      <circle cx={x(last)} cy={y(rows[last].views)} r={4.5} fill="#1D4ED8" />
+      {labels.map((i) => (
+        <text
+          key={i}
+          x={x(i)}
+          y={H - 8}
+          textAnchor={i === last ? "end" : i === 0 ? "start" : "middle"}
+          className="text-[20px] sm:text-[13px]"
+          fill="#6B7280"
+        >
+          {day(rows[i].day)}
+        </text>
+      ))}
     </svg>
   );
 }
 
-/** แท่งแนวนอน — ใช้กับ "ยอดวิวรายคน" ให้ลูกค้าเห็นว่าใครพาไปได้ไกลสุด */
-export function BarList({
-  rows,
-  unit = "views",
-}: {
-  rows: { label: string; value: number; color?: string }[];
-  unit?: string;
-}) {
-  const max = Math.max(...rows.map((r) => r.value), 1);
+/** ยอดวิวแยกช่องทาง เรียงมากไปน้อย */
+export function PlatformBars({ rows }: { rows: { key: string; views: number }[] }) {
+  const total = rows.reduce((s, r) => s + r.views, 0);
+  const max = Math.max(...rows.map((r) => r.views), 1);
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-3">
       {rows.map((r) => (
-        <div key={r.label} className="flex items-center gap-2">
-          <span className="w-24 shrink-0 truncate text-[11px] font-medium text-neutral-600">
-            {r.label}
-          </span>
-          <div
-            className="h-4 flex-1 overflow-hidden rounded-full bg-neutral-100"
-            style={exact}
-          >
+        <div key={r.key}>
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <PlatformTag platform={r.key} size={18} />
+            <span className="tabular-nums text-neutral-700">
+              {formatCount(r.views)}
+              {total > 0 && (
+                <span className="ml-1 text-neutral-500">
+                  ({((r.views / total) * 100).toFixed(0)}%)
+                </span>
+              )}
+            </span>
+          </div>
+          <div className="mt-1 h-2 rounded-full bg-neutral-100" style={exact}>
             <div
-              className="h-full rounded-full"
+              className="h-2 rounded-full"
               style={{
-                width: `${Math.max((r.value / max) * 100, 2)}%`,
-                backgroundColor: r.color ?? "#1D4ED8",
+                width: `${(r.views / max) * 100}%`,
+                backgroundColor: platformColor(r.key),
                 ...exact,
               }}
             />
           </div>
-          <span className="w-16 shrink-0 text-right text-[11px] font-semibold text-neutral-700">
-            {formatCount(r.value)}
-          </span>
         </div>
       ))}
-      <p className="text-right text-[9px] text-neutral-400">หน่วย: {unit}</p>
-    </div>
-  );
-}
-
-/** คำอธิบายสีข้างโดนัท */
-export function PlatformLegend({ slices }: { slices: Slice[] }) {
-  const total = slices.reduce((s, x) => s + x.value, 0);
-  return (
-    <div className="space-y-1">
-      {slices.map((s) => {
-        const pct = total > 0 ? (s.value / total) * 100 : 0;
-        return (
-          <div key={s.key} className="flex items-center gap-2 text-[11px]">
-            <span
-              className="size-2.5 shrink-0 rounded-sm"
-              style={{ backgroundColor: platformColor(s.key), ...exact }}
-            />
-            <span className="flex w-24 shrink-0 items-center gap-1">
-              <PlatformTag platform={s.key} size={14} />
-            </span>
-            <span className="text-neutral-500">{formatCount(s.value)}</span>
-            <span className="ml-auto font-bold text-neutral-800">
-              {pct.toFixed(0)}%
-            </span>
-          </div>
-        );
-      })}
     </div>
   );
 }

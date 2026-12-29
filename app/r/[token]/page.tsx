@@ -9,7 +9,7 @@ import { CONTACT } from "@/lib/constants";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Casting Report — GAMDANG AGENCY",
+  title: "Report — GAMDANG AGENCY",
   robots: { index: false, follow: false }, // ห้าม Google เก็บลิงก์ลูกค้า
 };
 
@@ -91,6 +91,7 @@ export default async function ClientReportPage({
       <CastingReportView
         id={link.project_id}
         forClient
+        excelHref={`/r/${token}/excel`}
         roleIds={(link as { role_ids?: string[] | null }).role_ids ?? null}
       />
     </div>

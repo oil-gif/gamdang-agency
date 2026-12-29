@@ -6,6 +6,8 @@ import { supabase } from "@/lib/supabase/server";
 import { guardTalentWrite } from "@/lib/auth/upload-guard";
 
 export async function getTalentPhotos(talentId: string) {
+  const guard = await guardTalentWrite(talentId);
+  if (!guard.ok) throw new Error(guard.error);
   const { data, error } = await supabase
     .from("talent_photos")
     .select("*")

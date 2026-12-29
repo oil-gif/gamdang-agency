@@ -31,6 +31,7 @@ import { bookingConfirmText } from "@/lib/booking-confirm";
 import { BookingCopyButton } from "@/components/admin/BookingCopyButton";
 import { LineFailNotice } from "@/components/admin/LineFailNotice";
 import { formatThaiDateTime, formatThaiTime, todayTH } from "@/lib/datetime";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 const STATUS_CHIP: Record<string, { label: string; className: string }> = {
   pending: { label: "⏳ รอตรวจ", className: "bg-amber-100 text-amber-700" },
@@ -63,6 +64,7 @@ export default async function ShootDayDetailPage({
     bfocus?: string; // โชว์คิวเดียว (กดมาจากช่องในตาราง Overview)
   }>;
 }) {
+  await requireAdmin();
   const { id } = await params;
   const {
     error, added, moved, linefail, lf, linesent, notified, bs, bpage, bq, bp, ba, bfocus,

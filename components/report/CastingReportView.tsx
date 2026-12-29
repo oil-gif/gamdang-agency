@@ -3,24 +3,12 @@
 //   · ลิงก์ที่ส่งให้ลูกค้า /r/[token] (forClient — ไม่มีแถบเครื่องมือ)
 // แก้ที่นี่ที่เดียวมีผลทั้งสองหน้า
 import Link from "next/link";
-import { getProject, getProjectTalents } from "@/actions/projects";
+import { getProject, getProjectTalents } from "@/lib/project-data";
 import { PrintButton } from "@/components/public/PrintButton";
 import { calculateAge } from "@/lib/age";
-import { CONTACT, ETHNICITIES, TIER_LABEL } from "@/lib/constants";
-import { PlatformTag } from "@/components/report/PlatformTag";
-import {
-  BarList,
-  DonutChart,
-  PlatformLegend,
-} from "@/components/report/CampaignCharts";
-import { formatFollowers, topSocial, topSocials } from "@/lib/social";
-import {
-  formatCount,
-  parseSubmissionPosts,
-  postsFromLegacyLinks,
-  sumEngagement,
-  type SubmissionPost,
-} from "@/lib/social-posts";
+import { CONTACT, ETHNICITIES } from "@/lib/constants";
+import { CampaignReportView } from "@/components/report/CampaignReportView";
+import { formatFollowers, topSocials } from "@/lib/social";
 import { visibleExtraDetails } from "@/lib/extra-details";
 import { getPhotoProxyUrl } from "@/lib/storage";
 import { formatThaiDate } from "@/lib/datetime";
@@ -30,36 +18,30 @@ const ETHNICITY_LABEL: Record<string, string> = Object.fromEntries(
 );
 
 // Report ส่งลูกค้า (Save as PDF จาก Chrome — ลิงก์กดได้ทั้งหมด):
-// - งาน influencer: Result Report รวมลิงก์โพสต์ผลงานของทุกคนที่ส่งมา
+// - งาน influencer: ดู CampaignReportView
 // - งาน model: Casting Report การ์ดคนที่ลูกค้าเลือก + รูปเพิ่ม 3 รูป +
 //   ลิงก์ผลงานที่เคยทำ + คลิปแนะนำตัว
-
-// โพสต์ที่ influencer ส่งงานมา — ของใหม่เก็บแยกช่องทาง (migration 024)
-// ของเก่าเป็น URL ลอยๆ ใน submission_links → แปลงให้อ่านร่วมกันได้
-function readReportPosts(pt: {
-  submission_posts?: unknown;
-  submission_links?: unknown;
-}): SubmissionPost[] {
-  const posts = parseSubmissionPosts(pt.submission_posts);
-  return posts.length > 0 ? posts : postsFromLegacyLinks(pt.submission_links);
-}
 
 export async function CastingReportView({
   id,
   forClient = false,
   roleIds,
+  excelHref,
 }: {
   id: string;
+  /** ลิงก์โหลด Excel (งาน Influencer) */
+  excelHref: string;
   /** true = ลูกค้าเปิดจากลิงก์ → ไม่โชว์แถบเครื่องมือของแอดมิน */
   forClient?: boolean;
   /** โชว์เฉพาะบทที่ระบุ (ลิงก์ลูกค้าที่เลือกบทไว้ / ติ๊กบทก่อนพิมพ์) */
   roleIds?: string[] | null;
 }) {
-  const [project, projectTalents] = await Promise.all([
-    getProject(id),
-    getProjectTalents(id, roleIds),
-  ]);
-  const isModel = project.project_type === "model";
+  const project = await getProject(id);
+  if (project.project_type === "influencer")
+    return (
+      <CampaignReportView id={id} roleIds={roleIds} excelHref={excelHref} forClient={forClient} />
+    );
+  const projectTalents = await getProjectTalents(id, roleIds);
 
   const hasContent = (pt: (typeof projectTalents)[number]) =>
     (pt.submission_links ?? []).length > 0 ||
@@ -67,15 +49,11 @@ export async function CastingReportView({
     !!pt.intro_video_url;
 
   // model: เอาคนที่ลูกค้าเลือก (ถ้ายังไม่มีใครถูกเลือก ใช้คนที่ส่งข้อมูลมาแทน)
-  // influ: ทุกคนที่ส่งลิงก์ผลงาน
   const selected = projectTalents.filter((pt) => pt.client_interested === true);
-  const submitted = isModel
-    ? selected.length > 0
-      ? selected
-      : projectTalents.filter(hasContent)
-    : projectTalents.filter((pt) => (pt.submission_links ?? []).length > 0);
+  const submitted =
+    selected.length > 0 ? selected : projectTalents.filter(hasContent);
 
-  const reportTitle = isModel ? "Casting Report 📸" : "Result Report 📊";
+  const reportTitle = "Casting Report 📸";
 
   return (
     <div className="mx-auto max-w-[210mm]">
@@ -99,7 +77,7 @@ export async function CastingReportView({
       <div className="no-print mb-4 flex items-center justify-between rounded-lg border bg-white px-4 py-3">
         <p className="text-sm text-neutral-500">
           {reportTitle}: {submitted.length} คน (จาก {projectTalents.length}{" "}
-          คนในโปรเจกต์{isModel ? " — เอาเฉพาะที่ลูกค้าเลือก" : ""}) — กดปุ่ม
+          คนในโปรเจกต์ — เอาเฉพาะที่ลูกค้าเลือก) — กดปุ่ม
           &quot;บันทึกเป็น PDF&quot; แล้ว Save as PDF ใน Chrome
           ลิงก์กดได้ทั้งหมด
         </p>
@@ -151,23 +129,9 @@ export async function CastingReportView({
               </p>
             )}
             <p>
-              <span className="text-white/55">
-                {isModel ? "Models:" : "Influencers:"}
-              </span>{" "}
+              <span className="text-white/55">Models:</span>{" "}
               <span className="font-semibold">{submitted.length} คน</span>
             </p>
-            {!isModel && (
-              <p>
-                <span className="text-white/55">Total Posts:</span>{" "}
-                <span className="font-semibold">
-                  {submitted.reduce(
-                    (sum, pt) => sum + (pt.submission_links ?? []).length,
-                    0,
-                  )}{" "}
-                  ลิงก์
-                </span>
-              </p>
-            )}
           </div>
         </div>
         <div className="border-t border-white/25 pt-4">
@@ -203,124 +167,16 @@ export async function CastingReportView({
               GAMDANG AGENCY
             </p>
             <h2 className="mt-0.5 text-lg font-bold text-neutral-800">
-              {project.name} — {isModel ? "Casting Report" : "Result Report"}
+              {project.name} — Casting Report
             </h2>
           </div>
         </header>
 
         {submitted.length === 0 && (
           <p className="rounded-lg border border-dashed p-10 text-center text-neutral-400">
-            {isModel
-              ? "ยังไม่มีคนที่ลูกค้าเลือกหรือส่งข้อมูล casting — ใช้ปุ่ม \"📤 ขอส่งงานทาง LINE\" ในหน้าโปรเจกต์ก่อน"
-              : "ยังไม่มีใครส่งลิงก์ผลงาน — ใช้ปุ่ม \"📤 ขอส่งงานทาง LINE\" ในหน้าโปรเจกต์ก่อน"}
+            {"ยังไม่มีคนที่ลูกค้าเลือกหรือส่งข้อมูล casting — ใช้ปุ่ม \"📤 ขอส่งงานทาง LINE\" ในหน้าโปรเจกต์ก่อน"}
           </p>
         )}
-
-        {/* ===== Dashboard รวมทั้งแคมเปญ (งาน Influencer) =====
-            ลูกค้าเปิดรายงานมาต้องเห็นภาพรวมก่อนว่าแคมเปญนี้ได้อะไรกลับไป
-            แล้วค่อยไล่ดูรายคนด้านล่าง */}
-        {!isModel &&
-          (() => {
-            const all = submitted.flatMap((pt) => readReportPosts(pt));
-            const total = sumEngagement(all);
-            if (all.length === 0) return null;
-            // แยกยอดตามช่องทาง — ลูกค้าอยากรู้ว่าช่องไหนได้ผลที่สุด
-            const byPlatform = new Map<string, SubmissionPost[]>();
-            for (const p of all) {
-              byPlatform.set(p.platform, [...(byPlatform.get(p.platform) ?? []), p]);
-            }
-            const rows = [...byPlatform.entries()]
-              .map(([key, list]) => ({ key, sum: sumEngagement(list) }))
-              .sort((a, b) => b.sum.views - a.sum.views);
-            const stats = [
-              { label: "Influencers", value: String(submitted.length) },
-              { label: "Posts", value: String(total.posts) },
-              { label: "Total Views", value: formatCount(total.views) },
-              { label: "Engagement", value: formatCount(total.engagement) },
-              {
-                label: "Avg. ER",
-                value: total.rate !== null ? `${total.rate.toFixed(1)}%` : "—",
-              },
-            ];
-            return (
-              <div className="report-block mb-4 overflow-hidden rounded-xl border border-neutral-200">
-                <div
-                  className="bg-gradient-to-r from-[#1D4ED8] to-[#B82233] px-4 py-2.5 text-white"
-                  style={{ WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}
-                >
-                  <p className="text-sm font-bold">📊 Campaign Summary — ภาพรวมแคมเปญ</p>
-                </div>
-                <dl className="grid grid-cols-3 divide-neutral-200 border-b border-neutral-200 sm:grid-cols-5 sm:divide-x">
-                  {stats.map((x) => (
-                    <div key={x.label} className="px-3 py-3 text-center">
-                      <dt className="text-[10px] font-medium tracking-wide text-neutral-400 uppercase">
-                        {x.label}
-                      </dt>
-                      <dd className="mt-0.5 text-lg font-extrabold text-neutral-800">
-                        {x.value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-                {/* กราฟ: สัดส่วนยอดวิวแยกช่องทาง + ยอดวิวรายคน
-                    วาดด้วย SVG เพื่อให้พิมพ์ PDF ออกมาคมและไม่หาย */}
-                <div className="grid grid-cols-1 gap-4 border-b border-neutral-200 p-3 sm:grid-cols-2">
-                  <div className="flex items-center gap-3">
-                    <DonutChart
-                      slices={rows.map((r) => ({ key: r.key, value: r.sum.views }))}
-                      centerValue={formatCount(total.views)}
-                      centerLabel="TOTAL VIEWS"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="mb-1 text-[11px] font-semibold text-neutral-500">
-                        สัดส่วนยอดวิว (Views by platform)
-                      </p>
-                      <PlatformLegend
-                        slices={rows.map((r) => ({ key: r.key, value: r.sum.views }))}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <p className="mb-1.5 text-[11px] font-semibold text-neutral-500">
-                      ยอดวิวรายคน (Views by influencer)
-                    </p>
-                    <BarList
-                      rows={submitted
-                        .map((x) => ({
-                          label:
-                            x.talent.nickname_en || x.talent.nickname_th || x.talent.code,
-                          value: sumEngagement(readReportPosts(x)).views,
-                        }))
-                        .sort((a, b) => b.value - a.value)
-                        .slice(0, 8)}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5 p-3">
-                  <p className="text-[11px] font-semibold text-neutral-500">
-                    แยกตามช่องทาง (By platform)
-                  </p>
-                  {rows.map(({ key, sum }) => (
-                    <div key={key} className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="flex w-24 shrink-0 items-center gap-1">
-                        <PlatformTag platform={key} size={16} />
-                      </span>
-                      <span className="text-neutral-600">
-                        {sum.posts} posts · {formatCount(sum.views)} views ·{" "}
-                        {formatCount(sum.engagement)} engagement
-                        {sum.rate !== null && (
-                          <span className="ml-1 font-semibold text-emerald-700">
-                            (ER {sum.rate.toFixed(1)}%)
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })()}
 
         <div className="space-y-4">
           {submitted.map((pt) => {
@@ -328,7 +184,6 @@ export async function CastingReportView({
             const displayName = t.nickname_en || t.nickname_th || t.code;
             const links: string[] = pt.submission_links ?? [];
 
-            if (isModel) {
               // ===== การ์ด Casting (งาน Model) =====
               // ผลงาน/คลิปอ่านจาก record ของ talent (แหล่งถาวร) ก่อน แล้วค่อย
               // fallback ค่าที่ส่งเฉพาะโปรเจกต์
@@ -521,134 +376,6 @@ export async function CastingReportView({
                   </div>
                 </div>
               );
-            }
-
-            // ===== บล็อกผลงาน (งาน Influencer) =====
-            const img = pt.gallery_paths[0] ?? pt.compcard_path ?? null;
-            const top = topSocial(t);
-            return (
-              <div
-                key={pt.id}
-                className="report-block flex gap-4 rounded-xl border border-neutral-200 p-4"
-              >
-                <div className="size-16 shrink-0 overflow-hidden rounded-full border border-neutral-200 bg-neutral-100">
-                  {img ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={getPhotoProxyUrl(img)}
-                      alt={displayName}
-                      className="size-full object-cover object-top"
-                    />
-                  ) : null}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline gap-x-2">
-                    <p className="text-base font-bold text-neutral-800">
-                      {displayName}
-                    </p>
-                    <span className="font-mono text-[10px] text-neutral-400">
-                      {t.code}
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#1D4ED8]">
-                      {TIER_LABEL[t.tier] ?? t.tier}
-                    </span>
-                    {top && (
-                      <span className="text-[11px] text-neutral-500">
-                        {formatFollowers(top.followers)} followers on {top.label}
-                      </span>
-                    )}
-                  </div>
-                  {/* สรุปยอดของคนนี้ — ลูกค้าดูตัวเลขนี้เป็นหลัก */}
-                  {(() => {
-                    const posts = readReportPosts(pt);
-                    const sum = sumEngagement(posts);
-                    if (posts.length === 0) {
-                      return (
-                        <p className="mt-2 text-sm text-neutral-400">
-                          ยังไม่ได้ส่งผลงาน (No posts submitted yet)
-                        </p>
-                      );
-                    }
-                    return (
-                      <>
-                        {(sum.views > 0 || sum.engagement > 0) && (
-                          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-neutral-50 px-3 py-2 text-xs">
-                            <span className="text-neutral-500">
-                              Posts{" "}
-                              <b className="text-neutral-800">{sum.posts}</b>
-                            </span>
-                            <span className="text-neutral-500">
-                              Views{" "}
-                              <b className="text-neutral-800">
-                                {formatCount(sum.views)}
-                              </b>
-                            </span>
-                            <span className="text-neutral-500">
-                              Engagement{" "}
-                              <b className="text-neutral-800">
-                                {formatCount(sum.engagement)}
-                              </b>
-                            </span>
-                            {sum.rate !== null && (
-                              <span className="font-bold text-emerald-700">
-                                ER {sum.rate.toFixed(1)}%
-                              </span>
-                            )}
-                          </div>
-                        )}
-                        <ul className="mt-2 space-y-1.5">
-                          {posts.map((p: SubmissionPost, li: number) => (
-                            <li key={li} className="text-sm">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <PlatformTag platform={p.platform} size={17} />
-                                {[
-                                  p.views != null ? `${formatCount(p.views)} views` : null,
-                                  p.likes != null ? `${formatCount(p.likes)} likes` : null,
-                                  p.comments != null
-                                    ? `${formatCount(p.comments)} comments`
-                                    : null,
-                                  p.shares ? `${formatCount(p.shares)} shares` : null,
-                                  p.saves ? `${formatCount(p.saves)} saves` : null,
-                                ]
-                                  .filter(Boolean)
-                                  .map((x, xi) => (
-                                    <span key={xi} className="text-xs text-neutral-600">
-                                      {x}
-                                    </span>
-                                  ))}
-                              </div>
-                              <a
-                                href={p.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="break-all text-[#1D4ED8] underline underline-offset-2"
-                              >
-                                {p.url}
-                              </a>
-                            </li>
-                          ))}
-                        </ul>
-                      </>
-                    );
-                  })()}
-                  {pt.submission_note && (
-                    <p className="mt-1.5 text-xs text-neutral-500">
-                      หมายเหตุ: {pt.submission_note}
-                    </p>
-                  )}
-                  {pt.submitted_at && (
-                    <p className="mt-1 text-[10px] text-neutral-400">
-                      ส่งเมื่อ{" "}
-                      {formatThaiDate(pt.submitted_at, {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </p>
-                  )}
-                </div>
-              </div>
-            );
           })}
         </div>
 

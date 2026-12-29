@@ -21,6 +21,7 @@ import {
 import { RescheduleBooking } from "@/components/admin/RescheduleBooking";
 import { thaiDateLabel } from "@/lib/booking";
 import { BOOKING } from "@/lib/constants";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 const SEARCH_STATUS: Record<string, string> = {
   pending: "⏳ รอตรวจ",
@@ -45,6 +46,7 @@ export default async function ShootDaysPage({
     line?: string;
   }>;
 }) {
+  await requireAdmin();
   const { error, q, pp, pperr, ppsaved, moved, to, line } = await searchParams;
   const [days, found, postponed, targets] = await Promise.all([
     getShootDays(),

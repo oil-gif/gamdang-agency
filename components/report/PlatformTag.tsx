@@ -33,7 +33,7 @@ export function PlatformTag({
   }
 
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex items-center gap-1 align-middle">
       <SocialIcon platform={iconKey} size={size} title={label} />
       {showLabel && (
         <span className="text-[11px] font-semibold text-neutral-700">{label}</span>

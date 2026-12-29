@@ -5,8 +5,10 @@ import { revalidatePath } from "next/cache";
 import { refreshPublicRoster } from "@/lib/public-roster-cache";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { supabase } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/auth-server";
 
 export async function getInboxPhotos() {
+  await requireAdmin();
   const { data, error } = await supabase
     .from("photo_inbox")
     .select("*")
@@ -17,6 +19,7 @@ export async function getInboxPhotos() {
 
 // รายชื่อ talent ทั้งหมดสำหรับ dropdown มอบหมายรูป
 export async function getAssignableTalents() {
+  await requireAdmin();
   return fetchAll<{
     id: string;
     code: string;
@@ -35,6 +38,7 @@ export async function getAssignableTalents() {
 // มอบหมายรูปจาก inbox ให้ talent: ย้ายไฟล์จาก _unassigned/ ไปโฟลเดอร์จริง
 // แล้วสร้าง row ใน talent_photos (compcard = แทนที่ใบเดิมเหมือน /api/upload)
 export async function assignInboxPhoto(formData: FormData) {
+  await requireAdmin();
   const inboxId = String(formData.get("inbox_id"));
   const talentId = String(formData.get("talent_id"));
   const kind = String(formData.get("kind"));
@@ -98,6 +102,7 @@ export async function assignInboxPhoto(formData: FormData) {
 }
 
 export async function deleteInboxPhoto(formData: FormData) {
+  await requireAdmin();
   const inboxId = String(formData.get("inbox_id"));
   const { data: inbox } = await supabase
     .from("photo_inbox")

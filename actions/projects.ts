@@ -11,9 +11,10 @@ import { verifyDangerCode } from "@/lib/danger";
 import { talentEthnicities } from "@/lib/role-criteria";
 import { applyDecision } from "@/lib/applications";
 import { addTalentsToRole } from "@/lib/suggest";
-import { isAdminAuthed } from "@/lib/supabase/auth-server";
+import { isAdminAuthed, requireAdmin } from "@/lib/supabase/auth-server";
 
 export async function getProjects() {
+  await requireAdmin();
   const { data, error } = await supabase
     .from("projects")
     .select("*, project_talents(count)")
@@ -30,6 +31,7 @@ export type ProjectFilters = {
 
 // list โปรเจกต์แบบแบ่งหน้า + ค้นหา — รองรับเป็นร้อยเป็นพันโปรเจกต์
 export async function getProjectsPage(filters: ProjectFilters = {}, page = 1) {
+  await requireAdmin();
   const { PROJECTS_PAGE_SIZE } = await import("@/lib/constants");
   const build = (headOnly = false) => {
     let query = supabase
@@ -72,6 +74,7 @@ export async function getProjectsPage(filters: ProjectFilters = {}, page = 1) {
 
 // จำนวนโปรเจกต์แยกตามประเภท (count-only query — เร็วแม้มีเป็นพัน)
 export async function getProjectCounts() {
+  await requireAdmin();
   const count = async (type?: string) => {
     let q = supabase.from("projects").select("id", { count: "exact", head: true });
     if (type) q = q.eq("project_type", type);
@@ -84,102 +87,6 @@ export async function getProjectCounts() {
     count("influencer"),
   ]);
   return { total, model, influencer };
-}
-
-export async function getProject(id: string) {
-  const { data, error } = await supabase
-    .from("projects")
-    .select("*")
-    .eq("id", id)
-    .single();
-  if (error) throw new Error(error.message);
-  return data;
-}
-
-// A project's talents joined with the talent row + their comp card path, so
-// the manage screen (and later the client link) can render cards without
-// N extra queries.
-export async function getProjectTalents(
-  projectId: string,
-  /**
-   * กรองเฉพาะบทที่ระบุ — ใช้กับลิงก์ลูกค้าที่เลือกบทไว้ และ PDF ที่ติ๊กบทก่อนพิมพ์
-   * ใส่ "none" เพื่อรวมคนที่ยังไม่ระบุบท · undefined / [] = เอาทุกบท (ค่าเดิม)
-   */
-  onlyRoleIds?: string[] | null,
-) {
-  const { data: allRows, error } = await supabase
-    .from("project_talents")
-    .select("*, talent:talents(*)")
-    .eq("project_id", projectId)
-    .order("display_order", { ascending: true });
-  if (error) throw new Error(error.message);
-  if (!allRows || allRows.length === 0) return [];
-
-  // กรองตั้งแต่ตรงนี้ — รูปและชื่อ Role จะถูกดึงเฉพาะเท่าที่ใช้จริงด้วย
-  const wantRoles =
-    onlyRoleIds && onlyRoleIds.length > 0 ? new Set(onlyRoleIds) : null;
-  const rows = wantRoles
-    ? allRows.filter((r) =>
-        wantRoles.has(
-          (r as { role_id?: string | null }).role_id ?? "none",
-        ),
-      )
-    : allRows;
-  if (rows.length === 0) return [];
-
-  const talentIds = rows.map((r) => r.talent_id);
-  const { data: photos } = await supabase
-    .from("talent_photos")
-    .select("talent_id, kind, storage_path, display_order")
-    .in("talent_id", talentIds)
-    .order("display_order", { ascending: true });
-
-  // แม็พ role_id → ชื่อ Role (ถ้ามี — migration 017)
-  const roleIds = [
-    ...new Set(
-      rows
-        .map((r) => (r as { role_id?: string | null }).role_id)
-        .filter((v): v is string => Boolean(v)),
-    ),
-  ];
-  // เก็บลำดับของ Role ด้วย — กลุ่มไหนขึ้นก่อนให้ยึด project_roles.display_order
-  // (เดิมเรียงตามชื่อ Role ตามตัวอักษร ทำให้แอดมินจัดลำดับกลุ่มเองไม่ได้)
-  const roleMap = new Map<string, { title: string; order: number }>();
-  if (roleIds.length > 0) {
-    const { data: rr } = await supabase
-      .from("project_roles")
-      .select("id, title, display_order")
-      .in("id", roleIds);
-    for (const r of rr ?? [])
-      roleMap.set(r.id, { title: r.title, order: r.display_order ?? 0 });
-  }
-
-  const result = rows.map((r) => {
-    const mine = (photos ?? []).filter((p) => p.talent_id === r.talent_id);
-    const roleId = (r as { role_id?: string | null }).role_id ?? null;
-    return {
-      ...r,
-      role_title: roleId ? (roleMap.get(roleId)?.title ?? null) : null,
-      // คนไม่มี Role ไปท้ายสุดเสมอ
-      _roleOrder: roleId ? (roleMap.get(roleId)?.order ?? 0) : Number.MAX_SAFE_INTEGER,
-      compcard_path: mine.find((p) => p.kind === "compcard")?.storage_path ?? null,
-      gallery_paths: mine
-        .filter((p) => p.kind === "gallery")
-        .map((p) => p.storage_path),
-    };
-  });
-
-  // จัดกลุ่มตามลำดับ Role ที่แอดมินตั้งไว้ (คนไม่มี role ไปท้ายสุด)
-  // แล้วเรียงตาม display_order ของคนในกลุ่ม
-  result.sort((a, b) => {
-    if (a._roleOrder !== b._roleOrder) return a._roleOrder - b._roleOrder;
-    // Role คนละอันแต่ display_order เท่ากัน (ข้อมูลเก่า) → ยึดชื่อกันสลับมั่ว
-    const ra = a.role_title ?? "￿";
-    const rb = b.role_title ?? "￿";
-    if (ra !== rb) return ra.localeCompare(rb, "th");
-    return (a.display_order ?? 0) - (b.display_order ?? 0);
-  });
-  return result;
 }
 
 // Candidates for the "เพิ่ม Talent" picker: active talents matching the
@@ -206,6 +113,7 @@ export async function getPickerTalents(
   projectId: string,
   f: PickerFilters = {},
 ) {
+  await requireAdmin();
   const { data: existing } = await supabase
     .from("project_talents")
     .select("talent_id")
@@ -309,6 +217,7 @@ function str(formData: FormData, key: string) {
 }
 
 export async function saveProject(formData: FormData) {
+  await requireAdmin();
   const id = str(formData, "id");
   const name = str(formData, "name");
   if (!name) {
@@ -400,6 +309,7 @@ export async function saveProject(formData: FormData) {
 
 // ===== Roles ในโปรเจกต์ =====
 export async function getProjectRoles(projectId: string) {
+  await requireAdmin();
   const { data, error } = await supabase
     .from("project_roles")
     .select("*")
@@ -411,6 +321,7 @@ export async function getProjectRoles(projectId: string) {
 }
 
 export async function addProjectRole(formData: FormData) {
+  await requireAdmin();
   const projectId = String(formData.get("project_id"));
   const title = str(formData, "title");
   if (!title) return;
@@ -437,6 +348,7 @@ export async function addProjectRole(formData: FormData) {
 // (project_roles.display_order มีมาตั้งแต่แรกแต่หน้าเว็บไม่เคยใช้ — เรียงตาม
 //  ชื่อ Role ตามตัวอักษรแทน ทำให้จัดลำดับเองไม่ได้)
 export async function reorderProjectRoles(projectId: string, orderedIds: string[]) {
+  await requireAdmin();
   if (!projectId || orderedIds.length === 0) return;
   const results = await Promise.all(
     orderedIds.map((id, i) =>
@@ -455,6 +367,7 @@ export async function reorderProjectRoles(projectId: string, orderedIds: string[
 }
 
 export async function updateProjectRole(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const projectId = String(formData.get("project_id"));
   const title = str(formData, "title");
@@ -473,6 +386,7 @@ export async function updateProjectRole(formData: FormData) {
 }
 
 export async function deleteProjectRole(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const projectId = String(formData.get("project_id"));
   const { error } = await supabase.from("project_roles").delete().eq("id", id);
@@ -482,6 +396,7 @@ export async function deleteProjectRole(formData: FormData) {
 
 // ===== ผู้สมัครเข้าร่วม (Applications) =====
 export async function getProjectApplications(projectId: string) {
+  await requireAdmin();
   const { data: apps, error } = await supabase
     .from("project_applications")
     .select("*, talent:talents(*), role:project_roles(title)")
@@ -548,6 +463,7 @@ export async function closeProjects(formData: FormData) {
 }
 
 export async function deleteProject(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   // ⚠️ กู้คืนไม่ได้ (ลบ talent ในงาน/ใบสมัคร/ลิงก์ลูกค้าทั้งหมด) — ต้องมีรหัสยืนยัน
   if (!verifyDangerCode(String(formData.get("danger_code") ?? ""))) {
@@ -562,6 +478,7 @@ export async function deleteProject(formData: FormData) {
 }
 
 export async function addTalentToProject(formData: FormData) {
+  await requireAdmin();
   const projectId = String(formData.get("project_id"));
   const talentId = String(formData.get("talent_id"));
   // แอดมินเลือก Role ที่จะเอา talent เข้า (ถ้างานมีหลาย Role) — ว่างได้
@@ -638,6 +555,7 @@ export async function addSuggestedTalents(
 // อายุ → เก็บเป็น dob วันที่ 1 ม.ค. ของปีที่คำนวณได้ ระบบทั้งเว็บคิดอายุจาก dob
 // ที่เดียว ถ้าเพิ่มคอลัมน์ "อายุ" แยกจะมีสองแหล่งความจริงแล้วเพี้ยนกันภายหลัง
 export async function saveQuickTalents(projectId: string, formData: FormData) {
+  await requireAdmin();
   const ids = formData.getAll("qt_id").map(String);
   if (ids.length === 0) return;
   const names = formData.getAll("qt_name").map(String);
@@ -741,6 +659,7 @@ export async function saveQuickTalents(projectId: string, formData: FormData) {
 
 // ลบใบร่างที่อัพมาแล้วแต่ไม่เอา (เช่นอัพผิดรูป) — ลบได้เฉพาะใบร่างเท่านั้น
 export async function discardQuickTalent(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const projectId = String(formData.get("project_id"));
   const { data: t } = await supabase
@@ -755,6 +674,7 @@ export async function discardQuickTalent(formData: FormData) {
 }
 
 export async function removeTalentFromProject(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const projectId = String(formData.get("project_id"));
   const { error } = await supabase.from("project_talents").delete().eq("id", id);
@@ -763,6 +683,7 @@ export async function removeTalentFromProject(formData: FormData) {
 }
 
 export async function setProjectTalentCardType(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const projectId = String(formData.get("project_id"));
   const cardType = String(formData.get("card_type"));
@@ -777,6 +698,7 @@ export async function setProjectTalentCardType(formData: FormData) {
 
 // เปลี่ยน/กำหนด Role ของ talent ที่อยู่ในโปรเจกต์แล้ว (ย้ายกลุ่ม Role)
 export async function setProjectTalentRole(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const projectId = String(formData.get("project_id"));
   const roleId = String(formData.get("role_id") ?? "").trim() || null;
@@ -792,6 +714,7 @@ export async function setProjectTalentRole(formData: FormData) {
 
 // ติ๊ก "ลูกค้าสนใจ" แทนลูกค้า
 export async function toggleClientInterestAdmin(formData: FormData) {
+  await requireAdmin();
   const ptId = String(formData.get("pt_id"));
   const projectId = String(formData.get("project_id"));
   const { data: pt } = await supabase
@@ -813,6 +736,7 @@ export async function toggleClientInterestAdmin(formData: FormData) {
 // ทุกค่าแก้กลับได้หมด (ทีมงานกดผิดกันบ่อย) — กดปุ่มเดิมซ้ำ = "pending" (รอตอบ)
 // ส่ง "none" = ล้างกลับเป็นยังไม่แจ้งงาน · การกดตรงนี้ไม่ส่ง LINE ให้ talent
 export async function setTalentResponseAdmin(formData: FormData) {
+  await requireAdmin();
   const ptId = String(formData.get("pt_id"));
   const projectId = String(formData.get("project_id"));
   const response = String(formData.get("response"));
@@ -831,6 +755,7 @@ export async function setTalentResponseAdmin(formData: FormData) {
 // talents.extra_details = ติดกับคน ใช้ได้ทุกงาน · ส่วนโน้ตกับสวิตช์โชว์
 // social เขียนลง project_talents = เฉพาะงานนี้
 export async function saveTalentExtraInfo(formData: FormData) {
+  await requireAdmin();
   const ptId = String(formData.get("pt_id"));
   const projectId = String(formData.get("project_id"));
   const talentId = String(formData.get("talent_id"));
@@ -877,6 +802,7 @@ const SENT_VIA = ["line", "email", "link", "other"];
 // กดซ้ำตอนที่บันทึกไว้แล้ว = แก้ช่องทาง/หมายเหตุ แต่ **ไม่ขยับวันที่เดิม**
 // (ถ้าอยากได้วันที่ใหม่ ให้ล้างสถานะแล้วบันทึกใหม่)
 export async function markSentToClient(formData: FormData) {
+  await requireAdmin();
   const projectId = String(formData.get("project_id"));
   const viaRaw = String(formData.get("via") ?? "");
   const via = SENT_VIA.includes(viaRaw) ? viaRaw : "other";
@@ -905,6 +831,7 @@ export async function markSentToClient(formData: FormData) {
 
 // กดผิด/ยังไม่ได้ส่งจริง — ล้างกลับเป็น "ยังไม่ได้ส่ง"
 export async function clearSentToClient(formData: FormData) {
+  await requireAdmin();
   const projectId = String(formData.get("project_id"));
   const { error } = await supabase
     .from("projects")
@@ -931,6 +858,7 @@ export async function clearSentToClient(formData: FormData) {
 // (getProjectTalents เรียงตาม role แล้วค่อย display_order — ลำดับที่ส่งมาก็จัดกลุ่ม
 // ตาม role อยู่แล้ว ผลลัพธ์เลยตรงกัน)
 export async function reorderProjectTalents(projectId: string, orderedIds: string[]) {
+  await requireAdmin();
   if (!projectId || orderedIds.length === 0) return;
 
   // หน้าโปรเจกต์แบ่งรายชื่อทีละ Role/ทีละ 20 คน → ที่ส่งมาเป็นแค่ "ส่วนหนึ่ง"

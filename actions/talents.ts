@@ -13,7 +13,7 @@ import { setPublicWeb } from "@/lib/consent-record";
 import { refreshPublicRoster } from "@/lib/public-roster-cache";
 import { getShootWaits } from "@/lib/shoot-wait";
 import { mergeTalents } from "@/lib/merge-talents";
-import { isAdminAuthed } from "@/lib/supabase/auth-server";
+import { isAdminAuthed, requireAdmin } from "@/lib/supabase/auth-server";
 import { pickRound, QUEUE_BOOKINGS, type QueueBooking } from "@/lib/compcard-queue";
 import { todayTH } from "@/lib/datetime";
 
@@ -51,6 +51,7 @@ export type TalentFilters = {
 };
 
 export async function getTalents(filters: TalentFilters = {}) {
+  await requireAdmin();
   let query = supabase
     .from("talents")
     .select("*")
@@ -88,6 +89,7 @@ export async function getTalentsWithPhotos(
   filters: TalentFilters = {},
   page = 1,
 ) {
+  await requireAdmin();
   let query = supabase
     .from("talents")
     .select(
@@ -165,6 +167,7 @@ export async function getTalentsWithPhotos(
 }
 
 export async function getTalent(id: string) {
+  await requireAdmin();
   const { data, error } = await supabase
     .from("talents")
     .select("*")
@@ -182,6 +185,7 @@ export async function getTalent(id: string) {
 // self-applicants). Includes each talent's comp card path so the queue can
 // show a thumbnail without a second round-trip per row.
 export async function getPendingTalents() {
+  await requireAdmin();
   const { data: talents, error } = await supabase
     .from("talents")
     .select("*")
@@ -213,6 +217,7 @@ export async function getPendingTalents() {
 
 // สถิติ dashboard แบบ count-only (ไม่ดึงข้อมูลทั้งตาราง — เร็วแม้หมื่น record)
 export async function getTalentCounts() {
+  await requireAdmin();
   const count = async (status?: string) => {
     let q = supabase.from("talents").select("id", { count: "exact", head: true });
     if (status) q = q.eq("status", status);
@@ -224,6 +229,7 @@ export async function getTalentCounts() {
 }
 
 export async function getPendingCount() {
+  await requireAdmin();
   // นับเฉพาะ "รออนุมัติที่อัพรูปแล้ว" ให้ตรงกับคิวอนุมัติ (ซ่อนสมัครค้าง)
   const { data: pending, error } = await supabase
     .from("talents")
@@ -245,6 +251,7 @@ export async function getPendingCount() {
 // ค้นหา talent สำหรับ combobox (photo inbox ฯลฯ) — จำกัด 20 ผลลัพธ์
 // รองรับข้อมูลหลักหมื่นคนโดยไม่ต้องโหลดรายชื่อทั้งหมด
 export async function searchTalents(q: string) {
+  await requireAdmin();
   const term = q.trim().replace(/[%,]/g, "");
   let query = supabase
     .from("talents")
@@ -264,6 +271,7 @@ export async function searchTalents(q: string) {
 // Cleanup: talent ที่ไม่มีการอัพเดทเลย (ทั้งฝั่งเราและฝั่ง talent) เกิน 3 ปี
 // — updated_at เด้งอัตโนมัติทุกครั้งที่มีการแก้ไข (trigger ใน schema)
 export async function getStaleTalents() {
+  await requireAdmin();
   const cutoff = new Date();
   cutoff.setFullYear(cutoff.getFullYear() - 3);
   const { data, error } = await supabase
@@ -277,6 +285,7 @@ export async function getStaleTalents() {
 
 // "เก็บไว้" — bump updated_at ให้เริ่มนับ 3 ปีใหม่
 export async function keepTalent(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const { error } = await supabase
     .from("talents")
@@ -288,6 +297,7 @@ export async function keepTalent(formData: FormData) {
 
 // ลบจากหน้า cleanup (ไม่ redirect เหมือน deleteTalent)
 export async function deleteStaleTalent(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   // ⚠️ ลบประวัติถาวร — ต้องมีรหัสยืนยัน
   if (!verifyDangerCode(String(formData.get("danger_code") ?? ""))) {
@@ -301,6 +311,7 @@ export async function deleteStaleTalent(formData: FormData) {
 }
 
 export async function approveTalent(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const { error } = await supabase
     .from("talents")
@@ -317,6 +328,7 @@ export async function approveTalent(formData: FormData) {
 // พี่เจ้าของเลือกไว้ 2026-09-08 ว่าให้ไป "รออนุมัติ" ไม่ใช่ active เลย จะได้มี
 // คนตรวจอีกรอบก่อนขึ้นหน้าเว็บ Public (ใบร่างมักยังไม่มีวันเกิด/ส่วนสูง)
 export async function promoteDraftTalent(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   // .eq("status","draft") — กันกดพลาดไปเปลี่ยนสถานะ talent ตัวจริง
   const { error } = await supabase
@@ -331,6 +343,7 @@ export async function promoteDraftTalent(formData: FormData) {
 }
 
 export async function rejectTalent(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const { error } = await supabase
     .from("talents")
@@ -372,6 +385,7 @@ function parseLinks(v: string | null): string[] {
 }
 
 export async function saveTalent(formData: FormData) {
+  await requireAdmin();
   const id = str(formData, "id");
   const backTo = id ? `/admin/talents/${id}` : "/admin/talents/new";
 
@@ -712,6 +726,7 @@ export async function saveLegacyCompcardCode(talentId: string, code: string) {
 }
 
 export async function deleteTalent(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   // ⚠️ ลบประวัติถาวร — ต้องมีรหัสยืนยัน
   if (!verifyDangerCode(String(formData.get("danger_code") ?? ""))) {
@@ -750,6 +765,7 @@ const dupKey = (t: Pick<DupRow, "nickname_en" | "nickname_th" | "dob">) => {
 };
 
 export async function getDuplicateTalents() {
+  await requireAdmin();
   // อ่านทีละหน้า — เดิมดึงครั้งเดียวได้แค่ 1,000 คนแรก คนใหม่กว่านั้นไม่เคยถูกตรวจ
   const talents = await fetchAll<DupRow>((from, to) =>
     supabase
@@ -809,6 +825,7 @@ export async function getDuplicateTalents() {
 
 // นับอย่างเดียว (เมนูหลังบ้านเรียกทุกหน้า) — ไม่ต้องดึงรูป/งานมาด้วย
 export async function getDuplicateCount() {
+  await requireAdmin();
   const rows = await fetchAll<DupRow>((from, to) =>
     supabase
       .from("talents")
@@ -827,6 +844,7 @@ export async function getDuplicateCount() {
 
 // จำนวนคนที่ยังไม่ผูก LINE (แอดมินต้องส่งลิงก์เชื่อมให้)
 export async function getUnlinkedCount() {
+  await requireAdmin();
   const { count, error } = await supabase
     .from("talents")
     .select("id", { count: "exact", head: true })
@@ -877,6 +895,7 @@ export async function mergeDuplicateTalents(formData: FormData) {
 
 // แอดมินให้ดาว 0-5 (ใช้จัดอันดับหน้า /talents) — 0 = เอาดาวออก
 export async function setTalentRating(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const n = Math.max(0, Math.min(5, Number(formData.get("rating")) || 0));
   const { error } = await supabase
@@ -898,6 +917,7 @@ export async function setTalentRating(formData: FormData) {
 // สรุปโปรไฟล์สำหรับแถบหัวหน้าจัดการ talent (หลังบ้าน):
 // ความครบของข้อมูล · จำนวนรูป/คอมการ์ด · งานที่เคยอยู่ · รูปตัวแทน
 export async function getTalentAdminSummary(talentId: string) {
+  await requireAdmin();
   const [{ data: photos }, { data: pts }] = await Promise.all([
     supabase
       .from("talent_photos")
@@ -952,6 +972,7 @@ export async function setAwaitingCompcard(talentId: string, on: boolean) {
 
 // คิวหลังบ้าน: คนที่รอคอมการ์ด (รอนานสุดขึ้นก่อน) + รอบถ่าย + รูปตัวแทน + มีคอมการ์ดยัง
 export async function getAwaitingCompcardTalents() {
+  await requireAdmin();
   const { data: talents, error } = await supabase
     .from("talents")
     .select(`*, ${QUEUE_BOOKINGS}` as "*")
@@ -983,6 +1004,7 @@ export async function getAwaitingCompcardTalents() {
 
 // นับเฉพาะคนที่มาถ่ายแล้ว = อัพได้เลย (คนที่ยังไม่ถึงวันถ่ายอยู่ในคิว แต่ไม่ใช่งานค้าง)
 export async function getAwaitingCompcardCount() {
+  await requireAdmin();
   const { data, error } = await supabase
     .from("talents")
     .select(`id, ${QUEUE_BOOKINGS}`)
@@ -996,6 +1018,7 @@ export async function getAwaitingCompcardCount() {
 
 // แอดมินกด "เสร็จแล้ว / เอาออกจากคิว" — เคลียร์สถานะรอ
 export async function clearAwaitingCompcard(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const { error } = await supabase
     .from("talents")
@@ -1041,6 +1064,7 @@ export async function cancelProfileDeletion(talentId: string) {
 
 // แอดมิน: คิวคำขอลบประวัติ (หน้า Dashboard)
 export async function getDeletionRequests() {
+  await requireAdmin();
   const { data, error } = await supabase
     .from("talents")
     .select("id, code, nickname_th, nickname_en, status, deletion_requested_at")
@@ -1053,6 +1077,7 @@ export async function getDeletionRequests() {
 // แอดมิน approve ลบถาวร — ลบไฟล์รูปใน storage ก่อน (PDPA) แล้วค่อยลบ row
 // (rows ที่อ้าง talent_id จะ cascade ตาม schema)
 export async function approveDeletion(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   // ⚠️ ลบประวัติถาวร (ลบรูปใน storage ด้วย) — ต้องมีรหัสยืนยัน
   if (!verifyDangerCode(String(formData.get("danger_code") ?? ""))) {
@@ -1077,6 +1102,7 @@ export async function approveDeletion(formData: FormData) {
 
 // แอดมินปฏิเสธคำขอ (คืนสภาพ) — เคลียร์ flag
 export async function rejectDeletionRequest(formData: FormData) {
+  await requireAdmin();
   const id = String(formData.get("id"));
   const { error } = await supabase
     .from("talents")
