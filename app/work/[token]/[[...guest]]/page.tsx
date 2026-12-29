@@ -13,6 +13,23 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/** ชวนคนที่ทำงานแล้วสมัครเข้าระบบ · เปิดแท็บใหม่ ที่กรอกค้างไว้จะได้ไม่หาย */
+function JoinUs() {
+  return (
+    <div className="mt-5 rounded-xl bg-[#1D4ED8]/5 px-4 py-4 text-center">
+      <p className="text-sm font-semibold text-neutral-800">อยากรับงานรีวิวเพิ่มไหมคะ?</p>
+      <a
+        href="/apply"
+        target="_blank"
+        rel="noopener"
+        className="mt-2 inline-block rounded-full border border-[#1D4ED8] bg-white px-5 py-2.5 text-sm font-semibold text-[#1D4ED8] hover:bg-[#1D4ED8] hover:text-white"
+      >
+        สมัครเป็น Influencer กับเรา
+      </a>
+    </div>
+  );
+}
+
 // คนที่ไม่มีโปรไฟล์ในระบบส่งงานเอง: /work/[token] = ส่งใหม่ · /work/[token]/[id] = แก้ของตัวเอง
 export default async function GuestWorkPage({
   params,
@@ -52,6 +69,8 @@ export default async function GuestWorkPage({
           <CopyButton text={`${SITE_URL}/work/${token}/${guest.id}`} label="คัดลอกลิงก์ของฉัน" />
         </div>
       )}
+      {/* ส่งงานเสร็จแล้วค่อยชวนให้เห็นชัดๆ ก่อนส่งวางไว้ล่างสุด ไม่ให้แย่งความสนใจ */}
+      {saved && <JoinUs />}
       {open ? (
         <GuestWorkForm
           key={guest?.id ?? "new"}
@@ -63,6 +82,7 @@ export default async function GuestWorkPage({
           งานนี้ปิดรับแล้วค่ะ ติดต่อทีมงานได้เลยนะคะ
         </p>
       )}
+      {!saved && <JoinUs />}
     </SubmitShell>
   );
 }

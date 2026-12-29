@@ -88,7 +88,7 @@ export function GuestTab({
           <CopyButton label="คัดลอกลิงก์" text={url} />
           <CopyButton
             label="คัดลอกข้อความส่งน้อง"
-            text={`สวัสดีค่ะ 😊\nงาน: ${projectName}\nโพสต์แล้วรบกวนกรอกชื่อและลิงก์งานที่นี่นะคะ\n${url}`}
+            text={`สวัสดีค่ะ 😊\nงาน: ${projectName}\nโพสต์แล้วรบกวนกรอกชื่อและลิงก์งานที่นี่นะคะ\n${url}\n\nอยากรับงานรีวิวเพิ่ม สมัครเป็น Influencer กับเราได้ที่นี่ค่ะ\n${siteUrl}/apply`}
           />
           <form action={setGuestFormOpen}>
             <input type="hidden" name="project_id" value={projectId} />
