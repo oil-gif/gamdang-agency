@@ -199,6 +199,8 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · c
 | **talent_photos** | รูปทุกชนิด (`kind`: gallery / compcard / casting) | `actions/photos.ts`, `actions/talents.ts`, `actions/projects.ts`, `actions/casting-apply.ts`, `actions/photo-inbox.ts`, `api/upload`, `api/slot-upload`, `api/single-photo`, `api/compcard-upload`, `api/casting-upload`, `api/talent-photos-zip`, `app/(liff)/apply/edit/page.tsx`, `lib/public-talents.ts` |
 | **projects** | งาน/โปรเจกต์ + ประกาศ casting | `actions/projects.ts`, `actions/casting-apply.ts`, `lib/casting.ts` |
 | **project_talents** | talent ที่อยู่ในงาน (การ์ดเสนอลูกค้า, สถานะตอบรับ, ผลงานที่ส่ง) | `actions/projects.ts`, `actions/job-notify.ts`, `actions/job-response.ts`, `actions/submission.ts`, `actions/client-selection.ts`, `actions/talents.ts`, `api/line/webhook`, `api/casting-upload`, `app/job/[token]`, `app/submit/[token]` |
+| **campaign_work** | งาน Influencer รายคน: ค่าตัว, ราคาลูกค้า, กำหนดส่ง, ดราฟต์, ปิดยอด (หลังบ้านเท่านั้น) | `actions/campaign.ts`, `lib/campaign-data.ts` |
+| **post_stats** | ยอดของแต่ละโพสต์ วันละแถว (กราฟรายวัน) | `lib/campaign-data.ts` |
 | **project_roles** | Role ที่เปิดรับในงาน | `actions/projects.ts`, `actions/casting-apply.ts`, `lib/casting.ts` |
 | **project_applications** | ใบสมัคร casting (pending/approved/rejected) | `actions/casting-apply.ts`, `actions/projects.ts` |
 | **project_links** | ลิงก์ proposal ของลูกค้า (token, T&C, วันหมดอายุ, `role_ids` = โชว์เฉพาะบทที่เลือก) | `actions/project-links.ts`, `actions/public-link.ts`, `actions/client-selection.ts`, `lib/public-link.ts` |
@@ -210,7 +212,7 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · c
 **RPC**: `book_shoot_slot` — จองคิวแบบ atomic (advisory lock กันจองชน) → เรียกจาก `api/booking` และ `actions/shoots.ts`
 · `reschedule_booking` (029) — ย้ายใบจองที่ `postponed` ไปวันใหม่ ใช้ล็อกเดียวกัน · ลงรอบ draft ได้ · ไม่สนสวิตช์ปิดหน้าเว็บ แต่เคารพจำนวนที่นั่งเสมอ
 **Storage buckets**: `talent-photos` (สาธารณะผ่าน proxy) · `booking-slips` (**ส่วนตัว** — ดูผ่าน signed URL เท่านั้น)
-**Migrations**: `supabase/migrations/` (ล่าสุด `032_consent_booking.sql`) — schema แก้ที่นี่ ไม่มี ORM migrate
+**Migrations**: `supabase/migrations/` (ล่าสุด `033_campaign_work.sql`) — schema แก้ที่นี่ ไม่มี ORM migrate
 · ที่เพิ่มมาหลัง 019: `020` ส่ง proposal ให้ลูกค้าแล้ว · `021` โน้ตภายในของงาน ·
 `022` ข้อมูลเพิ่มเติม · `023` ชื่อเล่นไทยในฟอร์มจอง · `024` ลิงก์ผลงาน influencer ·
 `025` สถานะจอง **postponed** (เลื่อนรอบ — คืนที่นั่ง แก้ทั้ง CHECK และ RPC `book_shoot_slot`) ·
@@ -219,7 +221,7 @@ client-selection.ts · project-links.ts · public-link.ts · talent-link.ts · c
 `029` ย้ายคนเลื่อนรอบ (`rescheduled_from_date/hour/at` + RPC `reschedule_booking`) — **เก็บเป็นวันที่ธรรมดา
 ห้ามเพิ่ม FK ตัวที่ 2 ไป `shoot_days`** ไม่งั้น `shoot_day:shoot_days(...)` ทั้งระบบพัง (ambiguous) ·
 `030` ปุ่มรับทราบใน LINE (`line_confirm_sent_at`, `line_ack_at`) ·
-`031` ตาราง `consents` + `talents.public_consent` · `032` ความยินยอมจากหน้าจองถ่าย (`consents.booking_id`)
+`031` ตาราง `consents` + `talents.public_consent` · `032` ความยินยอมจากหน้าจองถ่าย (`consents.booking_id`) · `033` ตาราง `campaign_work` + `post_stats`
 **ไฟล์รูปคงที่**: `public/` — `gamdang-logo.png` (โลโก้บนคอมการ์ด), `gamdang-modeling.png`, `gamdang-influencer.png`, `promptpay-gamdang.jpg` (QR จ่ายเงินค่าถ่าย)
 
 ---
