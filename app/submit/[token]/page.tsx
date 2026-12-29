@@ -8,6 +8,7 @@ import { DraftForm } from "@/components/talent/DraftForm";
 import { saveSubmission } from "@/actions/submission";
 import { needsDraft } from "@/lib/campaign";
 import { getWorks } from "@/lib/campaign-data";
+import { SubmitShell as Shell } from "@/components/talent/SubmitShell";
 import { CastingPhotoUploader } from "@/components/talent/CastingPhotoUploader";
 import { verifySubmitToken } from "@/lib/auth/talent-session";
 import { supabase } from "@/lib/supabase/server";
@@ -19,26 +20,6 @@ export const metadata: Metadata = {
 };
 
 const MAX_LINKS = 5;
-
-function Shell({
-  subtitle,
-  children,
-}: {
-  subtitle: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-neutral-100 px-4 py-8">
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm">
-        <div className="bg-gradient-to-r from-[#1D4ED8] to-[#B82233] px-6 py-5 text-white">
-          <p className="text-sm font-extrabold tracking-widest">GAMDANG AGENCY</p>
-          <p className="mt-0.5 text-xs text-white/75">{subtitle}</p>
-        </div>
-        <div className="p-6">{children}</div>
-      </div>
-    </div>
-  );
-}
 
 export default async function SubmitWorkPage({
   params,

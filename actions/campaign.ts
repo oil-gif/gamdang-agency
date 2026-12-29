@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { readCampaignPosts } from "@/lib/campaign";
 import { isMissingTable, recordPostStats } from "@/lib/campaign-data";
+import { addToday, getGuestData } from "@/lib/guests";
+import type { SubmissionPost } from "@/lib/social-posts";
 import { fetchYoutubeStats } from "@/lib/youtube-stats";
 import { requireAdmin } from "@/lib/supabase/auth-server";
 import { supabase } from "@/lib/supabase/server";
@@ -102,32 +104,36 @@ export async function refreshCampaignStats(formData: FormData) {
   const projectId = String(formData.get("project_id"));
   let updated = 0;
   let failed = 0;
-  await Promise.all(
-    (await projectRows(projectId)).map(async (row) => {
-      const posts = readCampaignPosts(row);
-      if (!posts.some((p) => p.platform === "youtube")) return;
-      let changed = false;
-      const next = await Promise.all(
-        posts.map(async (p) => {
-          if (p.platform !== "youtube") return p;
-          const s = await fetchYoutubeStats(p.url);
-          if (!s) {
-            failed++;
-            return p;
-          }
-          changed = true;
-          updated++;
-          return {
-            ...p,
-            views: s.views ?? p.views,
-            likes: s.likes ?? p.likes,
-            comments: s.comments ?? p.comments,
-            source: "youtube" as const,
-            fetched_at: new Date().toISOString(),
-          };
-        }),
-      );
-      if (!changed) return;
+  /** null = ไม่มีอะไรเปลี่ยน */
+  const refresh = async (posts: SubmissionPost[]) => {
+    let changed = false;
+    const next = await Promise.all(
+      posts.map(async (p) => {
+        if (p.platform !== "youtube") return p;
+        const s = await fetchYoutubeStats(p.url);
+        if (!s) {
+          failed++;
+          return p;
+        }
+        changed = true;
+        updated++;
+        return {
+          ...p,
+          views: s.views ?? p.views,
+          likes: s.likes ?? p.likes,
+          comments: s.comments ?? p.comments,
+          source: "youtube" as const,
+          fetched_at: new Date().toISOString(),
+        };
+      }),
+    );
+    return changed ? next : null;
+  };
+  const [rows, { guests }] = await Promise.all([projectRows(projectId), getGuestData(projectId)]);
+  await Promise.all([
+    ...rows.map(async (row) => {
+      const next = await refresh(readCampaignPosts(row));
+      if (!next) return;
       const { error } = await supabase
         .from("project_talents")
         .update({ submission_posts: next })
@@ -135,6 +141,23 @@ export async function refreshCampaignStats(formData: FormData) {
       if (error) throw new Error(error.message);
       await recordPostStats(row.id, next);
     }),
-  );
-  back(projectId, { yt: String(updated), ytfail: String(failed) });
+    ...guests.map(async (g) => {
+      const next = await refresh(g.posts);
+      if (!next) return;
+      const { error } = await supabase
+        .from("campaign_guests")
+        .update({
+          posts: next,
+          history: addToday(g.history, next),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", g.id);
+      if (error) throw new Error(error.message);
+    }),
+  ]);
+  back(projectId, {
+    yt: String(updated),
+    ytfail: String(failed),
+    ...(formData.get("tab") === "guest" ? { tab: "guest" } : {}),
+  });
 }

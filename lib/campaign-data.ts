@@ -1,6 +1,7 @@
 import "server-only";
 import { buildReport, emptyWork, readCampaignPosts, type CampaignWork, type StatRow } from "@/lib/campaign";
 import { todayTH } from "@/lib/datetime";
+import { getGuestData, guestStats } from "@/lib/guests";
 import { getProject, getProjectTalents } from "@/lib/project-data";
 import type { SubmissionPost } from "@/lib/social-posts";
 import { fetchAll } from "@/lib/supabase/fetch-all";
@@ -87,10 +88,13 @@ export async function moveCampaignRows(fromPt: string, toPt: string) {
 }
 
 export async function getCampaignReport(projectId: string, roleIds?: string[] | null) {
-  const [project, rows] = await Promise.all([
+  const [project, rows, { form, guests: allGuests }] = await Promise.all([
     getProject(projectId),
     getProjectTalents(projectId, roleIds),
+    getGuestData(projectId),
   ]);
+  // คนนอกระบบไม่มีบท → ลิงก์ที่เลือกโชว์เฉพาะบทต้องไม่มีคนกลุ่มนี้
+  const guests = roleIds?.length && !roleIds.includes("none") ? [] : allGuests;
   const people = rows.map((pt) => ({
     id: pt.id as string,
     name: (pt.talent.nickname_en || pt.talent.nickname_th || pt.talent.code) as string,
@@ -115,7 +119,10 @@ export async function getCampaignReport(projectId: string, roleIds?: string[] | 
       ),
     ).then((x) => x.flat()),
   ]);
+  for (const g of guests)
+    works.set(g.id, { ...emptyWork(g.id), client_price: form?.client_price ?? null });
   const updatedAt = [
+    ...guests.map((g) => g.updated_at),
     ...stats.map((s) => s.recorded_at),
     ...rows.filter((r) => ids.includes(r.id)).map((r) => r.submitted_at as string | null),
   ]
@@ -124,8 +131,12 @@ export async function getCampaignReport(projectId: string, roleIds?: string[] | 
     .pop();
   return {
     project,
-    invited: rows.length,
+    invited: rows.length + guests.length,
     updatedAt: updatedAt ?? null,
-    report: buildReport(people, works, stats),
+    report: buildReport(
+      [...people, ...guests.map((g) => ({ id: g.id, name: g.name, photo: null, posts: g.posts }))],
+      works,
+      [...stats, ...guests.flatMap(guestStats)],
+    ),
   };
 }

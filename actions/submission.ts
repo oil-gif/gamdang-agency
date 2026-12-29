@@ -1,12 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import {
-  PLATFORMS,
-  detectPlatform,
-  type SubmissionPost,
-} from "@/lib/social-posts";
-import { fetchYoutubeStats } from "@/lib/youtube-stats";
+import { normalizeUrl as normalize, readPostsForm } from "@/lib/post-form";
 import { isMissingTable, recordPostStats } from "@/lib/campaign-data";
 import { redirect } from "next/navigation";
 import { verifySubmitToken } from "@/lib/auth/talent-session";
@@ -19,7 +14,6 @@ import { SITE_URL } from "@/lib/site";
 import { supabase } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/supabase/auth-server";
 
-const MAX_POSTS = 8; // โพสต์ได้สูงสุด 8 ช่องทาง/แคมเปญ
 const MAX_LINKS = 5;
 const BASE_URL = SITE_URL;
 
@@ -31,9 +25,6 @@ export async function saveSubmission(formData: FormData) {
   const verified = await verifySubmitToken(token);
   if (!verified) redirect("/submit/expired");
 
-  const normalize = (value: string) =>
-    /^https?:\/\//i.test(value) ? value : `https://${value}`;
-
   // เก็บเฉพาะลิงก์ที่ไม่ว่าง สูงสุด 5 ลิงก์
   const links: string[] = [];
   for (let i = 0; i < MAX_LINKS; i++) {
@@ -43,45 +34,8 @@ export async function saveSubmission(formData: FormData) {
     links.push(normalize(value));
   }
 
-  // ===== งาน Influencer: โพสต์แยกช่องทาง + ยอด engagement (migration 024) =====
-  const posts: SubmissionPost[] = [];
-  for (let i = 0; i < MAX_POSTS; i++) {
-    const raw = formData.get(`post_url_${i}`);
-    const url = typeof raw === "string" ? raw.trim() : "";
-    if (!url) continue;
-    const n = (f: string) => {
-      const v = formData.get(`post_${f}_${i}`);
-      if (typeof v !== "string" || v.trim() === "") return null;
-      const x = Number(v.replace(/,/g, ""));
-      return Number.isFinite(x) && x >= 0 ? Math.round(x) : null;
-    };
-    const platRaw = String(formData.get(`post_platform_${i}`) ?? "");
-    const post: SubmissionPost = {
-      platform: (PLATFORMS.some((p) => p.key === platRaw)
-        ? platRaw
-        : detectPlatform(url)) as SubmissionPost["platform"],
-      url: normalize(url),
-      views: n("views"),
-      likes: n("likes"),
-      comments: n("comments"),
-      shares: n("shares"),
-      saves: n("saves"),
-      source: "manual",
-    };
-    // YouTube ดึงยอดให้เอง (ช่องทางเดียวที่ทำได้โดยไม่ต้องให้เจ้าของคลิปกดอนุญาต)
-    // ตัวเลขที่กรอกมือมาก่อนเสมอ — ระบบเติมให้เฉพาะช่องที่เว้นว่าง
-    if (post.platform === "youtube") {
-      const stats = await fetchYoutubeStats(post.url);
-      if (stats) {
-        if (post.views === null) post.views = stats.views;
-        if (post.likes === null) post.likes = stats.likes;
-        if (post.comments === null) post.comments = stats.comments;
-        post.source = "youtube";
-        post.fetched_at = new Date().toISOString();
-      }
-    }
-    posts.push(post);
-  }
+  // งาน Influencer: โพสต์แยกช่องทาง + ยอด engagement (migration 024)
+  const posts = await readPostsForm(formData);
 
   const introRaw = formData.get("intro_video");
   const introVideo =

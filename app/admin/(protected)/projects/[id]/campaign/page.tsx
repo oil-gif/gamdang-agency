@@ -4,11 +4,13 @@ import { saveCampaignSetup } from "@/actions/campaign";
 import { CampaignSetupForm } from "@/components/admin/CampaignSetupForm";
 import { CampaignTracker, type TrackerRow } from "@/components/admin/CampaignTracker";
 import { CollapsibleSection } from "@/components/admin/CollapsibleSection";
+import { GuestTab } from "@/components/admin/GuestTab";
 import { Button } from "@/components/ui/button";
 import { createSubmitToken } from "@/lib/auth/talent-session";
 import { emptyWork, readCampaignPosts } from "@/lib/campaign";
 import { getWorks } from "@/lib/campaign-data";
 import { todayTH } from "@/lib/datetime";
+import { getGuestData } from "@/lib/guests";
 import { getProject, getProjectTalents } from "@/lib/project-data";
 import { SITE_URL } from "@/lib/site";
 import { requireAdmin } from "@/lib/supabase/auth-server";
@@ -24,7 +26,11 @@ export default async function CampaignPage({
   await requireAdmin();
   const { id } = await params;
   const sp = await searchParams;
-  const [project, all] = await Promise.all([getProject(id), getProjectTalents(id)]);
+  const [project, all, guest] = await Promise.all([
+    getProject(id),
+    getProjectTalents(id),
+    getGuestData(id),
+  ]);
   if (project.project_type !== "influencer") redirect(`/admin/projects/${id}`);
 
   // คนที่ทำงานนี้จริง = รับงานแล้ว หรือส่งโพสต์มาแล้ว · ที่เหลือยังอยู่ขั้นเสนอชื่อ
@@ -43,6 +49,8 @@ export default async function CampaignPage({
     work: works.get(pt.id) ?? emptyWork(pt.id),
     submitUrl: `${SITE_URL}/submit/${tokens[i]}`,
   }));
+  // งานที่ไม่ได้ดึงคนจากระบบเลย เปิดมาที่แท็บคนนอกระบบให้ทันที
+  const tab = sp.tab ?? (team.length === 0 && (all.length === 0 || guest.form) ? "guest" : "team");
   const setupDone = rows.some((r) => r.work.fee != null || r.work.post_due != null);
 
   return (
@@ -63,6 +71,26 @@ export default async function CampaignPage({
         </Button>
       </div>
 
+      <nav className="flex gap-1 border-b border-neutral-200">
+        {[
+          { key: "team", label: "คนในระบบ", count: team.length },
+          { key: "guest", label: "คนนอกระบบ", count: guest.guests.length },
+        ].map((t) => (
+          <Link
+            key={t.key}
+            href={`/admin/projects/${id}/campaign?tab=${t.key}`}
+            aria-current={tab === t.key ? "page" : undefined}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm font-semibold ${
+              tab === t.key
+                ? "border-[#1D4ED8] text-[#1D4ED8]"
+                : "border-transparent text-neutral-600 hover:text-neutral-900"
+            }`}
+          >
+            {t.label} ({t.count})
+          </Link>
+        ))}
+      </nav>
+
       {sp.saved && (
         <p className="rounded-lg bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800">
           บันทึกแล้ว
@@ -80,7 +108,21 @@ export default async function CampaignPage({
         </p>
       )}
 
-      {rows.length === 0 ? (
+      {tab === "guest" ? (
+        guest.ready ? (
+          <GuestTab
+            projectId={id}
+            projectName={project.name}
+            siteUrl={SITE_URL}
+            form={guest.form}
+            guests={guest.guests}
+          />
+        ) : (
+          <p className="rounded-lg bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900">
+            ยังไม่ได้เปิดใช้ฐานข้อมูลส่วนนี้ (migration 034)
+          </p>
+        )
+      ) : rows.length === 0 ? (
         <div className="rounded-xl border border-dashed bg-white p-10 text-center text-neutral-600">
           <p>ยังไม่มีคนรับงานนี้</p>
           <p className="mt-1 text-sm text-neutral-500">
@@ -112,7 +154,7 @@ export default async function CampaignPage({
           </CollapsibleSection>
         </>
       )}
-      {all.length > team.length && (
+      {tab === "team" && all.length > team.length && (
         <p className="text-sm text-neutral-500">
           ยังไม่ได้รับงาน {all.length - team.length} คน{" "}
           <Link href={`/admin/projects/${id}#talents`} className="text-[#1D4ED8] underline">

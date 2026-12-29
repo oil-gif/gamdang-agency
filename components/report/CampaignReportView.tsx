@@ -18,6 +18,9 @@ const baht = (n: number) =>
   `฿${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const rate = (n: number | null) => (n == null ? "–" : `${n.toFixed(1)}%`);
 
+/** คนที่ไม่มีรูป (เช่น คนนอกระบบ) ใช้ตัวอักษรแรกของชื่อแทน */
+const initial = (name: string) => name.match(/[\p{Lo}\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "•";
+
 const card = "report-block rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5";
 
 export async function CampaignReportView({
@@ -226,6 +229,15 @@ export function CampaignReportBody({
                     className="relative block aspect-[3/4] overflow-hidden rounded-xl bg-neutral-700 text-white sm:aspect-square"
                     style={exact}
                   >
+                    {!x.person.photo && (
+                      <span
+                        aria-hidden
+                        className="flex size-full items-center justify-center bg-gradient-to-br from-[#1D4ED8] to-[#B82233] pb-10 text-5xl font-bold text-white/60"
+                        style={exact}
+                      >
+                        {initial(x.person.name)}
+                      </span>
+                    )}
                     {x.person.photo && (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -284,7 +296,11 @@ export function CampaignReportBody({
                           <td className="text-left font-semibold text-neutral-800">
                             {i === 0 && (
                               <span className="flex items-center gap-2">
-                                <span className="size-8 shrink-0 overflow-hidden rounded-full bg-neutral-200">
+                                <span
+                                  className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-neutral-200 text-neutral-600"
+                                  style={exact}
+                                >
+                                  {!p.photo && <span aria-hidden>{initial(p.name)}</span>}
                                   {p.photo && (
                                     // eslint-disable-next-line @next/next/no-img-element
                                     <img
