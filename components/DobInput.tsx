@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { todayTH } from "@/lib/datetime";
 import { ageMonths, ageText, digits, MONTHS, parseDob, splitDob, toCE, type DobParts } from "@/lib/dob";
 
@@ -27,6 +27,24 @@ export function DobInput({
   const [v, setV] = useState<DobParts>(() => splitDob(defaultValue));
   /** ปี พ.ศ. ที่เพิ่งแปลงให้ — ไว้บอกว่าเลขในช่องเปลี่ยนเพราะอะไร */
   const [fromBE, setFromBE] = useState("");
+  // ฟอร์มถูกล้าง (React ล้างให้หลังบันทึกสำเร็จ) → กลับไปเป็นค่าตั้งต้นเหมือนช่องอื่น
+  // ไม่งั้นแอดมินเพิ่มคิวคนถัดไปแล้ววันเกิดคนก่อนติดไปด้วย
+  const rootRef = useRef<HTMLDivElement>(null);
+  const latest = useRef(defaultValue);
+  useLayoutEffect(() => {
+    latest.current = defaultValue;
+  });
+  useEffect(() => {
+    const form = rootRef.current?.closest("form");
+    // รอให้ค่าตั้งต้นใหม่จากฐานข้อมูลเข้ามาก่อน (ล้างกับอัปเดตเกิดในรอบเดียวกัน)
+    const onReset = () =>
+      queueMicrotask(() => {
+        setV(splitDob(latest.current));
+        setFromBE("");
+      });
+    form?.addEventListener("reset", onReset);
+    return () => form?.removeEventListener("reset", onReset);
+  }, []);
   const today = todayTH();
   const { iso, error, at } = parseDob(v, today);
   // ช่องไม่บังคับ: เริ่มกรอกแล้วต้องกรอกให้ครบ ไม่งั้นข้อมูลหายเงียบๆ
@@ -39,7 +57,7 @@ export function DobInput({
 
   // setCustomValidity = เบราว์เซอร์ไม่ให้ส่ง และเลื่อนไปเตือนที่ช่องที่ผิด
   return (
-    <div role="group" aria-label="วันเกิด (Date of birth)">
+    <div ref={rootRef} role="group" aria-label="วันเกิด (Date of birth)">
       <input type="hidden" name={name} value={iso} />
       <div className="grid grid-cols-[1fr_1.6fr_1.3fr] gap-2">
         <input

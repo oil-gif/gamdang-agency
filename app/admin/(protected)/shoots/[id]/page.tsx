@@ -17,6 +17,7 @@ import {
 } from "@/actions/shoots";
 import { getSlotCounts, slotOpen, thaiDateLabel } from "@/lib/booking";
 import { ageLabel, suspiciousDob } from "@/lib/age";
+import { DobInput } from "@/components/DobInput";
 import { BookingSearch } from "@/components/admin/BookingSearch";
 import { SlotSquare } from "@/components/admin/SlotSquare";
 import { DangerConfirmButton } from "@/components/admin/DangerConfirmButton";
@@ -609,11 +610,8 @@ export default async function ShootDayDetailPage({
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ab_dob">
-                วันเกิด{" "}
-                <span className="font-normal text-neutral-400">(ปี ค.ศ.)</span>
-              </Label>
-              <Input id="ab_dob" name="dob" type="date" lang="en-GB" />
+              <Label htmlFor="ab_dob">วันเกิด</Label>
+              <DobInput id="ab_dob" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="ab_nationality">สัญชาติ</Label>

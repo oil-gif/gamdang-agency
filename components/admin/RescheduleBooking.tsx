@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { rescheduleBooking } from "@/actions/shoots";
+import { DobInput } from "@/components/DobInput";
 import { Input } from "@/components/ui/input";
 import { ageLabel } from "@/lib/age";
 
@@ -177,7 +178,12 @@ export function RescheduleBooking({
                     value={b.weight}
                     inputMode="decimal"
                   />
-                  <Field label="วันเกิด" name="dob" value={b.dob} type="date" />
+                  <div className="space-y-1">
+                    <label htmlFor={`dob_${b.id}`} className="block text-xs text-neutral-500">
+                      วันเกิด
+                    </label>
+                    <DobInput id={`dob_${b.id}`} defaultValue={b.dob} />
+                  </div>
                 </>
               )}
             </div>
