@@ -1,4 +1,5 @@
-// วันเกิดที่พิมพ์เป็น 3 ช่อง (วัน / เดือน / ปี) — ปีใส่ได้ทั้ง ค.ศ. และ พ.ศ.
+// วันเกิดที่พิมพ์เป็น 3 ช่อง (วัน / เดือน / ปี) — ปีใช้ ค.ศ. เป็นหลัก (มีผู้สมัครต่างชาติ)
+// ใครพิมพ์ พ.ศ. มาก็แปลงให้
 
 export const MONTHS = [
   "ม.ค. (Jan)", "ก.พ. (Feb)", "มี.ค. (Mar)", "เม.ย. (Apr)", "พ.ค. (May)", "มิ.ย. (Jun)",
@@ -21,9 +22,12 @@ export function splitDob(dob: string | null | undefined): DobParts {
     : { day: "", month: "", year: "" };
 }
 
+/** ปี พ.ศ. → ค.ศ. (พิมพ์ ค.ศ. มาอยู่แล้วคืนค่าเดิม) · ช่วงปีไม่ทับกันจึงแยกได้เอง */
+export const toCE = (year: string) =>
+  year.length === 4 && Number(year) >= 2400 ? String(Number(year) - 543) : year;
+
 /**
  * iso = "" เมื่อยังกรอกไม่ครบหรือผิด · error = ผิดแน่ๆ แล้ว (ยังพิมพ์ไม่จบไม่ถือว่าผิด)
- * ช่วงปี ค.ศ. กับ พ.ศ. ไม่ทับกัน จึงแยกได้เองโดยไม่ต้องให้เลือก
  */
 export function parseDob(
   { day, month, year }: DobParts,
@@ -32,25 +36,27 @@ export function parseDob(
   const bad = (at: "day" | "year", error: string) => ({ iso: "", error, at });
   const thisYear = Number(today.slice(0, 4));
   const d = Number(day);
-  if (day && (d < 1 || d > 31)) return bad("day", "วันที่ต้องเป็น 1–31 ค่ะ");
+  if (day && (d < 1 || d > 31)) return bad("day", "วันที่ต้องเป็น 1–31 (Day must be 1–31)");
   if (year.length < 4) return { iso: "", error: "", at: null };
-  let y = Number(year);
-  if (y >= 2400) y -= 543;
-  if (y < 1900 || y > thisYear) return bad("year", "ปีเกิดไม่ถูกต้อง ลองตรวจอีกครั้งค่ะ");
+  const y = Number(toCE(year));
+  if (y < 1900 || y > thisYear) return bad("year", "ปีเกิดไม่ถูกต้อง (Please check the year)");
   if (!day || !month) return { iso: "", error: "", at: null };
   const iso = `${y}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
   if (d > new Date(Date.UTC(y, Number(month), 0)).getUTCDate())
-    return bad("day", "ไม่มีวันที่นี้ในเดือนที่เลือกค่ะ");
-  if (iso > today) return bad("year", "วันเกิดเป็นวันในอนาคต ลองตรวจอีกครั้งค่ะ");
+    return bad("day", "ไม่มีวันที่นี้ในเดือนที่เลือก (No such date)");
+  if (iso > today) return bad("year", "วันเกิดเป็นวันในอนาคต (Date is in the future)");
   return { iso, error: "", at: null };
+}
+
+export function ageMonths(iso: string, today: string) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const [ty, tm, td] = today.split("-").map(Number);
+  return (ty - y) * 12 + (tm - m) - (td < d ? 1 : 0);
 }
 
 /** อายุแบบอ่านง่าย — เด็กเล็กบอกเป็นเดือนจะเห็นปีที่ใส่ผิดได้ทันที */
 export function ageText(iso: string, today: string) {
-  const [y, m, d] = iso.split("-").map(Number);
-  const [ty, tm, td] = today.split("-").map(Number);
-  let months = (ty - y) * 12 + (tm - m);
-  if (td < d) months -= 1;
+  const months = ageMonths(iso, today);
   const years = Math.floor(months / 12);
   const rest = months % 12;
   if (years === 0) return `${rest} เดือน`;
