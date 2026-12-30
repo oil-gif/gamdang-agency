@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { DobInput } from "@/components/DobInput";
 import { applyAsMembers, applyToCasting, type CastingProfile } from "@/actions/casting-apply";
 
 type Role = { id: string; title: string };
@@ -637,8 +638,14 @@ function ManualApply({
           />
         </div>
       ))}
+      <div className="space-y-1">
+        <label htmlFor="dob" className="text-xs font-medium text-neutral-500">
+          วันเกิด (Date of birth)
+        </label>
+        <DobInput />
+      </div>
       <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1">
+        <div className="col-span-2 space-y-1">
           <label htmlFor="gender" className="text-xs font-medium text-neutral-500">
             เพศ (Gender) *
           </label>
@@ -656,19 +663,6 @@ function ManualApply({
             <option value="female">หญิง (Female)</option>
             <option value="other">อื่นๆ (Other)</option>
           </select>
-        </div>
-        <div className="space-y-1">
-          <label htmlFor="dob" className="text-xs font-medium text-neutral-500">
-            วันเกิด (Date of birth) — ปี ค.ศ.
-          </label>
-          <input
-            id="dob"
-            name="dob"
-            type="date"
-            lang="en-GB"
-            max={new Date().toISOString().slice(0, 10)}
-            className="h-11 w-full rounded-xl border border-neutral-300 bg-white px-3 text-sm"
-          />
         </div>
         <div className="space-y-1">
           <label htmlFor="height_cm" className="text-xs font-medium text-neutral-500">

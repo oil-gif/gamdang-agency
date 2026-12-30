@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { DobInput } from "@/components/DobInput";
 import { NicknameHint } from "@/components/NicknameHint";
 import { SocialIcon } from "@/components/SocialIcon";
 import { CATEGORIES, ETHNICITIES } from "@/lib/constants";
@@ -221,17 +222,8 @@ export function TalentForm({
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="dob">
-              วันเกิด (Date of Birth) *{" "}
-              <span className="font-normal text-muted-foreground">— ปี ค.ศ. เช่น 2025</span>
-            </Label>
-            <Input
-              id="dob"
-              name="dob"
-              type="date"
-              defaultValue={talent?.dob ?? ""}
-              required
-            />
+            <Label htmlFor="dob">วันเกิด (Date of Birth) *</Label>
+            <DobInput defaultValue={talent?.dob} required />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="height_cm">
